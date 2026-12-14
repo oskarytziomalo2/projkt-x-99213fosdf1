@@ -43,7 +43,8 @@ enum { I_NONE,
        I_BOOKSHELF, I_SOFA, I_WARDROBE, I_PLANTPOT, I_PAINTING, I_FIREPLACE, I_BARREL, I_CANDLE, I_NIGHTSTAND, I_CLOCK,
        I_CHERRY, I_GRAPES, I_APPLESAP, I_CHERRYSAP, I_GRAPESEED, I_GREENHOUSE, I_SALMON, I_GOLDFISH, I_PUFFER, I_LEGENDFISH,
        I_SEACHEST, I_ROD2, I_ROD3, I_WORM, I_AQUARIUM, I_STOVE, I_FISHSOUP, I_PIZZA, I_APPLEPIE, I_CHERRYPIE, I_FRUITSALAD,
-       I_GRAPEJUICE, I_SUSHI, I_STARMETAL, I_STARSWORD, I_SHIP, I_TREASUREMAP, I_COUNT };
+       I_GRAPEJUICE, I_SUSHI, I_STARMETAL, I_STARSWORD, I_SHIP, I_TREASUREMAP,
+       I_SEGG_ZKING, I_SEGG_ICE, I_SEGG_SPIDER, I_SEGG_DRAGON, I_SEGG_WARDEN, I_SEGG_PIRATE, I_SEGG_ZOMBIE, I_COUNT };
 
 enum { T_NONE, T_PICK, T_AXE, T_SWORD, T_HOE, T_ROD, T_BOW, T_ARMOR, T_SHOVEL, T_SHEARS, T_SPEAR, T_ACC, T_POTION, T_BUCKET };
 #define PL_FLOOR 100
@@ -245,6 +246,13 @@ static const ItemInfo IT[I_COUNT] = {
     {"Gwiezdny miecz", "34 obrażenia, świeci w ciemności.", SPR_I_STARSWORD, 1, T_SWORD, 5, 0, 0, 0, 0},
     {"Statek", "Mając go w plecaku, pływasz szybko po morzu.", SPR_I_SHIP, 1, 0, 0, 0, 0, 0, 0},
     {"Mapa skarbów", "PPM - pokazuje X na mapie. Kop łopatą!", SPR_I_TREASUREMAP, 20, 0, 0, 0, 0, 0, 0},
+    {"Jajo: Król Zombie", "Tryb kreatywny. PPM - przywołuje bossa.", SPR_I_SPAWNEGG, 20, 0, 0, 0, 0, 0, 0},
+    {"Jajo: Lodowy Golem", "Tryb kreatywny. PPM - przywołuje bossa.", SPR_I_SPAWNEGG, 20, 0, 0, 0, 0, 0, 0},
+    {"Jajo: Królowa Pająków", "Tryb kreatywny. PPM - przywołuje bossa.", SPR_I_SPAWNEGG, 20, 0, 0, 0, 0, 0, 0},
+    {"Jajo: Smok", "Tryb kreatywny. PPM - przywołuje bossa.", SPR_I_SPAWNEGG, 20, 0, 0, 0, 0, 0, 0},
+    {"Jajo: Strażnik Lochu", "Tryb kreatywny. PPM - przywołuje mini-bossa.", SPR_I_SPAWNEGG, 20, 0, 0, 0, 0, 0, 0},
+    {"Jajo: Pirat", "Tryb kreatywny. PPM - przywołuje pirata.", SPR_I_SPAWNEGG, 20, 0, 0, 0, 0, 0, 0},
+    {"Jajo: Zombie", "Tryb kreatywny. PPM - przywołuje zombie.", SPR_I_SPAWNEGG, 20, 0, 0, 0, 0, 0, 0},
 };
 
 static int isPotion(int it) { return it >= I_POT_HEAL && it <= I_POT_WARM; }

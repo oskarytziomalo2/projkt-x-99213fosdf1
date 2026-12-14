@@ -150,6 +150,7 @@ static Mob *spawnBoss(float x, float y) { return spawnBossT(M_BOSS, x, y); }
 static void bossSlamHit(Mob *m, float radius, float dmg, int eff) {
     shake = 0.5f; sfxAt(SFX_THUNDER, m->x, m->y, 0.9f, 1.4f); sfxAt(SFX_BREAKSTONE, m->x, m->y, 1.0f, 0.6f);
     uint32_t col = m->type == M_ICEGOLEM ? 0xc8e8ff : 0x8a6a4a;
+    addRing(m->x, m->y, radius, 0.6f, m->type == M_ICEGOLEM ? 0x80d0ff : 0xff6040); addRing(m->x, m->y, radius * 0.6f, 0.45f, 0xffffff);
     for (int k = 0; k < 40; k++) { float a = k * 0.157f; burst(m->x + cosf(a) * radius, m->y + sinf(a) * radius, col, 1, 2); }
     for (int p = 0; p < MAXP; p++) {
         float qx, qy; int alive;
@@ -226,6 +227,7 @@ static int bossTick(Mob *m, float dt, int npid, float npx, float npy, float dist
             m->t1 = p2 ? 2.4f : 3.4f; float a0 = atan2f(dy, dx); int n = p2 ? 9 : 7;
             for (int k = 0; k < n; k++) { float a = a0 + (k - (n - 1) / 2.f) * 0.11f; enemyShot(m->x, m->y - 1.2f, m->x + cosf(a), m->y - 1.2f + sinf(a), 8.5f + (k & 1), 14, PJ_FIRE); }
             sfxAt(SFX_ROAR, m->x, m->y, 0.9f, 0.55f);
+            burst(m->x + cosf(a0) * 1.2f, m->y - 1.6f + sinf(a0) * 0.8f, 0xff8020, 18, 4); burst(m->x + cosf(a0) * 1.2f, m->y - 1.6f, 0x605050, 8, 2);
         }
         if (p2) { m->scared -= dt; if (m->scared <= 0) { m->scared = 6.5f; for (int k = 0; k < 16; k++) { float a = k * 0.3927f; enemyShot(m->x, m->y - 1, m->x + cosf(a), m->y - 1 + sinf(a), 6.5f, 12, PJ_FIRE); } shake = 0.4f; } }
         m->wt -= dt;
@@ -249,6 +251,7 @@ static void applyRemoteXP(int xp, int flags, float x, float y) {
 }
 static void onMobKilled(Mob *m) {
     const MobInfo *I = &MI[m->type];
+    if (isBoss(m->type) || m->type == M_WARDEN) { addRing(m->x, m->y, 7, 1.4f, bossColor(m->type)); addRing(m->x, m->y, 4, 1.0f, 0xffffff); burst(m->x, m->y - 1, bossColor(m->type), 60, 6); burst(m->x, m->y - 1, 0xffe080, 40, 5); shake = 0.8f; }
     v9OnKill(m);
     if (isBoss(m->type)) {
         int xp = m->type == M_DRAGON ? 1200 : m->type == M_SPIDERQ ? 600 : m->type == M_BOSS ? 500 : 350;
@@ -422,6 +425,7 @@ static int trySummon(int item) {
     useOne(selSlot());
     if (netMode == NM_CLIENT) netMobAct(MA_BOSS, type, bx, by); else spawnBossT(type, bx, by);
     shake = 0.7f; burst(bx, by, type == M_DRAGON ? 0xff6020 : type == M_ICEGOLEM ? 0xc8e8ff : 0x6a2a8a, 50, 5);
+    addRing(bx, by, 6, 1.2f, bossColor(type)); addRing(bx, by, 3.5f, 0.8f, 0xffffff);
     char b[64]; snprintf(b, sizeof b, "%s NADCHODZI!", MI[type].name); setMsgC(b, 0xff6060);
     sfx_play(SFX_BOSSAPPEAR, 1.0f, type == M_DRAGON ? 0.8f : 1); sfx_play(SFX_ROAR, 0.9f, type == M_DRAGON ? 0.5f : 0.8f);
     return 1;

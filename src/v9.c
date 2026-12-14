@@ -238,7 +238,7 @@ static void meteorImpact(float *px, float *py, int *pid, int np) {
         if (!protectedObj(S.obj[y][x])) S.obj[y][x] = O_NONE;
         if (walkGround(S.ground[y][x]) && S.ground[y][x] != G_FLOOR) S.ground[y][x] = d < 1.6f ? G_STONE : (hash2(x, y, 3) & 1) ? G_STONE : S.ground[y][x];
     }
-    S.obj[cy][cx] = O_METEOR; S.ohp[cy][cx] = OB[O_METEOR].hp;
+    S.obj[cy][cx] = O_METEOR; S.ohp[cy][cx] = OB[O_METEOR].hp; addRing(meteorX, meteorY, 6, 1.0f, 0xff8020);
     if (frand() < 0.5f) { int x = cx + (frand() < 0.5f ? 1 : -1), y = cy; if (!protectedObj(S.obj[y][x])) S.obj[y][x] = O_METEOR; }
     for (int p = 0; p < np; p++) { float d = hypotf(px[p] - meteorX, py[p] - meteorY); if (d < 4.5f) netDamage(pid[p], 45 * (1 - d / 4.5f) + 8, meteorX, meteorY, 0); }
     for (int i = 0; i < MAXMOB; i++) if (S.mob[i].type && hypotf(S.mob[i].x - meteorX, S.mob[i].y - meteorY) < 4.5f) hurtMob(&S.mob[i], 80, S.mob[i].x - meteorX, S.mob[i].y - meteorY);
@@ -455,8 +455,24 @@ static void digTreasure(void) {
 /* ---------------- right click ---------------- */
 static int aqCount(int v) { int n = 0; while (n < 4 && ((v >> (n * 3)) & 7)) n++; return n; }
 static const int AQFISH[6] = {0, I_FISH, I_SALMON, I_GOLDFISH, I_PUFFER, I_LEGENDFISH};
+static const int SEGGT[7] = {M_BOSS, M_ICEGOLEM, M_SPIDERQ, M_DRAGON, M_WARDEN, M_PIRATE, M_ZOMBIE};
+static void v9SpawnEgg(int type, float x, float y) {
+    if (type <= 0 || type >= M_COUNT) return;
+    Mob *m = isBoss(type) ? spawnBossT(type, x, y) : spawnMob(type, x, y);
+    if (!m) return;
+    if (type == M_WARDEN) { m->t1 = 2; m->t2 = 8; }
+    burst(x, y, bossColor(type), 40, 4); addRing(x, y, 4, 0.9f, bossColor(type)); shake = 0.4f;
+    sfxAt(isBoss(type) ? SFX_BOSSAPPEAR : SFX_ROAR, x, y, 0.9f, 1);
+}
 static int v9RightClick(int tx, int ty, int reach, float wx, float wy) {
     Slot *s = selSlot(); int item = s->item;
+    if (item >= I_SEGG_ZKING && item <= I_SEGG_ZOMBIE) {
+        int type = SEGGT[item - I_SEGG_ZKING];
+        float x = wx, y = wy; if (hypotf(x - S.px, y - S.py) > 8 || !boxFree(x, y, 0.45f, 1)) { x = S.px + 4; y = S.py; if (!boxFree(x, y, 0.45f, 1)) x = S.px - 4; }
+        if (netMode == NM_CLIENT) netMobAct(MA_SPAWN, type, x, y); else v9SpawnEgg(type, x, y);
+        if (!S.creative) useOne(s);
+        return 1;
+    }
     int o = reach ? S.obj[ty][tx] : -1, g = reach ? S.ground[ty][tx] : -1;
     Mob *mm = mobAtMouse(wx, wy);
     if (mm && hypotf(mm->x - S.px, mm->y - S.py) < 2.8f && MI[mm->type].kind == K_PASSIVE) {

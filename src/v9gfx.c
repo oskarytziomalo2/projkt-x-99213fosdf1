@@ -252,6 +252,7 @@ static void ultraAtmosphere(int icx, int icy) {
 /* ---------------- tornado & meteor ---------------- */
 static void gfxAfterWorld(int icx, int icy) {
     ultraAtmosphere(icx, icy);
+    { static float lastG; float dt = gtime - lastG; lastG = gtime; if (dt < 0 || dt > 0.1f) dt = 0.016f; drawRings(icx, icy, dt); }
     if (S.tornT > 0 && S.py < SURF) {
         int cx = (int)(S.tornX * TS) - icx, cy = (int)(S.tornY * TS) - icy;
         if (cx > -80 && cx < SW + 80 && cy > -40 && cy < SH + 120) {
@@ -456,4 +457,87 @@ static int rareItem(int it) {
     return it == I_DIAMOND || it == I_RUBY || it == I_EMERALD || it == I_AMETHYST || it == I_STARMETAL || it == I_STARSWORD || it == I_LEGENDFISH || it == I_GOLDFISH ||
            it == I_KINGSWORD || it == I_DRAGONSWORD || it == I_DRAGONSCALE || it == I_DRAGONEGG || it == I_GOLD || it == I_ROD3 || it == I_TREASUREMAP ||
            (IT[it].tier >= 4 && (IT[it].tool == T_SWORD || IT[it].tool == T_PICK || IT[it].tool == T_ARMOR)) || IT[it].tool == T_ACC;
+}
+
+/* ================= hi-res bosses, shockwave rings, nicer boss projectiles ================= */
+#include "boss_hd.h"
+typedef struct { float x, y, t, life, r; uint32_t c; } Ring;
+static Ring rings[24];
+static void addRing(float x, float y, float r, float life, uint32_t c) {
+    for (int i = 0; i < 24; i++) if (rings[i].t <= 0) { rings[i] = (Ring){x, y, life, life, r, c}; return; }
+}
+static void drawRings(int icx, int icy, float dt) {
+    for (int i = 0; i < 24; i++) {
+        Ring *g = &rings[i]; if (g->t <= 0) continue; g->t -= dt;
+        float f = 1 - g->t / g->life; int R = (int)(g->r * TS * (0.2f + 0.8f * f)), cx = (int)(g->x * TS) - icx, cy = (int)(g->y * TS) - icy;
+        int a = (int)(220 * (1 - f));
+        for (int k = 0; k < 96; k++) { float an = k * 0.06545f; for (int w = 0; w < 3; w++) { int x = cx + (int)(cosf(an) * (R - w)), y = cy + (int)(sinf(an) * (R - w) * 0.6f); if ((unsigned)x < SW && (unsigned)y < SH) FB[y * SW + x] = mixc(FB[y * SW + x], w == 0 ? 0xffffff : g->c, a - w * 50 > 0 ? a - w * 50 : 0); } }
+        ellipseA(cx, cy, R, (int)(R * 0.6f), g->c, (int)(40 * (1 - f)));
+    }
+}
+static int bossIndex(int t) { return t == M_BOSS ? 0 : t == M_ICEGOLEM ? 1 : t == M_SPIDERQ ? 2 : t == M_DRAGON ? 3 : t == M_WARDEN ? 4 : -1; }
+static uint32_t bossColor(int t) { return t == M_BOSS ? 0xa040ff : t == M_ICEGOLEM ? 0x60d0ff : t == M_SPIDERQ ? 0xd040a0 : t == M_DRAGON ? 0xff6020 : 0x60e0ff; }
+static int drawBossHD(Mob *m, int icx, int icy) {
+    int bi = bossIndex(m->type); if (bi < 0) return 0;
+    int frame = ((int)m->anim) & 1;
+    if (m->type == M_DRAGON) frame = ((int)(gtime * 3)) & 1;   /* wings always flap */
+    const uint32_t *d = BHD_DATA[bi * 2 + frame]; int w = BHD_W[bi * 2], h = BHD_H[bi * 2];
+    int cx = (int)(m->x * TS) - icx, by = (int)(m->y * TS) - icy + 4;
+    int fly = m->type == M_DRAGON ? 22 + (int)(sinf(gtime * 3) * 4) : 0;
+    float maxhp = m->hx > 0 ? m->hx : MI[m->type].hp; int p2 = m->hp < maxhp * 0.5f;
+    uint32_t bc = p2 ? 0xff3020 : bossColor(m->type);
+    /* shadow + aura */
+    ellipseA(cx, by - 2, w * 2 / 5, w / 7 + 2, 0, fly ? 70 : 110);
+    if (gfxLevel >= 1) { float pu = sinf(gtime * (p2 ? 6 : 3)) * 0.5f + 0.5f; ellipseA(cx, by - 2, w / 2 + 3, w / 5 + 2, bc, (int)(25 + pu * (p2 ? 45 : 25))); }
+    /* attack telegraph: slam */
+    if ((m->type == M_BOSS || m->type == M_ICEGOLEM) && m->atk > 0) {
+        int R = (int)((m->type == M_BOSS ? 3.8f : 3.6f) * TS); float f = 1 - clampf(m->atk, 0, 1.2f) / 1.2f;
+        ellipseA(cx, by - 4, (int)(R * f), (int)(R * f * 0.6f), 0xff2020, 50 + (int)(f * 60));
+        for (int k = 0; k < 96; k++) { float a = k * 0.06545f; int x = cx + (int)(cosf(a) * R), y = by - 4 + (int)(sinf(a) * R * 0.6f); if ((k + (int)(gtime * 20)) % 6 < 4) { px(x, y, 0xff4040); px(x, y + 1, 0x801010); } }
+        for (int k = 0; k < 8; k++) { float a = k * 0.785f + m->seed; int L = (int)(R * f); drawLine(cx, by - 4, cx + (int)(cosf(a) * L), by - 4 + (int)(sinf(a) * L * 0.6f), 0x3a2010); }
+        if (((int)(gtime * 8)) & 1) textC("!", cx, by - h - fly - 14, 2, 0xff4040);
+    }
+    int y0 = by - h - fly + (int)(sinf(gtime * 2.2f + m->seed) * (m->type == M_DRAGON ? 0 : 1));
+    int x0 = cx - w / 2, flip = m->face;
+    if (m->type == M_DRAGON) flip = m->face;
+    uint32_t tint = m->hurt > 0 ? 0xffffff : m->burn > 0 ? 0xff6020 : m->slow > 0 ? 0x80c0ff : 0; int ta = m->hurt > 0 ? 190 : tint ? 70 : 0;
+    /* outline */
+    for (int j = -1; j <= h; j++) for (int i = -1; i <= w; i++) {
+        int in = i >= 0 && j >= 0 && i < w && j < h && d[j * w + (flip ? w - 1 - i : i)];
+        if (in) continue;
+        int nb = 0;
+        for (int k = 0; k < 4 && !nb; k++) { int ii = i + (k == 0) - (k == 1), jj = j + (k == 2) - (k == 3); if (ii >= 0 && jj >= 0 && ii < w && jj < h && d[jj * w + (flip ? w - 1 - ii : ii)]) nb = 1; }
+        if (nb) { int x = x0 + i, y = y0 + j; if ((unsigned)x < SW && (unsigned)y < SH) FB[y * SW + x] = mixc(FB[y * SW + x], p2 && gfxLevel >= 2 ? 0x400808 : 0x0c0a10, 190); }
+    }
+    for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
+        uint32_t c = d[j * w + (flip ? w - 1 - i : i)]; if (!c) continue; c &= 0xffffff;
+        if (gfxLevel >= 2 && p2) c = mixc(c, 0xff2010, (int)((sinf(gtime * 6) * 0.5f + 0.5f) * 40));
+        if (ta) c = mixc(c, tint, ta);
+        px(x0 + i, y0 + j, c);
+    }
+    if (gfxLevel >= 2 && ((int)(gtime * 10 + m->seed)) % 7 == 0) burst(m->x + frand() * 2 - 1, m->y - (h - 4) / (float)TS * frand() - fly / (float)TS, bc, 1, 0.6f);
+    if (m->burn > 0 && ((int)(gtime * 10) & 1)) drawFlame(cx - 2, y0 + h / 2, 6, 8, m->seed);
+    /* name plate close by */
+    if (hypotf(m->x - S.px, m->y - S.py) < 12) { char b[48]; snprintf(b, sizeof b, "%s%s", MI[m->type].name, p2 ? " (wściekły!)" : ""); textC(b, cx, y0 - 12, 1, p2 ? 0xff7060 : mixc(bc, 0xffffff, 120)); }
+    if (m->type == M_WARDEN) { float mh = mobMaxHp(M_WARDEN); rect(cx - 16, y0 - 4, 32, 3, 0x101010); rect(cx - 15, y0 - 3, (int)(30 * clampf(m->hp / mh, 0, 1)), 1, 0xe04040); }
+    return 1;
+}
+static void drawProjectileHD(int kind, int sx, int sy, float vx, float vy, float l, float t) {
+    float nx = vx / l, ny = vy / l;
+    if (kind == PJ_FIRE) {
+        for (int k = 7; k >= 1; k--) { int x = sx - (int)(nx * k * 2.5f) + (int)(sinf(t * 30 + k) * 1.2f), y = sy - (int)(ny * k * 2.5f) + (int)(cosf(t * 27 + k) * 1.2f); ellipseA(x, y, 4 - k / 2, 4 - k / 2, k > 4 ? 0x802010 : k > 2 ? 0xff6020 : 0xffb030, 200 - k * 22); }
+        ellipseA(sx, sy, 5, 5, 0xff7020, 120); ellipseA(sx, sy, 3, 3, 0xffd060, 255); ellipseA(sx, sy, 1, 1, 0xffffff, 255);
+    } else if (kind == PJ_ICE) {
+        for (int k = 1; k < 8; k++) if ((k + (int)(t * 20)) % 2) px(sx - (int)(nx * k * 2), sy - (int)(ny * k * 2), mixc(0x8ac8f0, 0, k * 20));
+        for (int k = -4; k <= 4; k++) { int w = 2 - abs(k) / 2; for (int q = -w; q <= w; q++) px(sx + (int)(nx * k - ny * q), sy + (int)(ny * k + nx * q), abs(k) < 2 ? 0xffffff : 0x9ad8ff); }
+        px(sx + (int)(nx * 4), sy + (int)(ny * 4), 0xffffff);
+    } else if (kind == PJ_WEB) {
+        float a0 = t * 8;
+        for (int k = 0; k < 6; k++) { float a = a0 + k * 1.047f; drawLine(sx, sy, sx + (int)(cosf(a) * 5), sy + (int)(sinf(a) * 5), 0xe8e8f0); }
+        for (int k = 0; k < 24; k++) { float a = k * 0.2618f; px(sx + (int)(cosf(a) * 3), sy + (int)(sinf(a) * 3), 0xc8c8d8); }
+        px(sx, sy, 0xffffff);
+    } else if (kind == PJ_POISON) {
+        for (int k = 1; k < 5; k++) ellipseA(sx - (int)(nx * k * 2), sy - (int)(ny * k * 2), 2, 2, 0x60e040, 160 - k * 30);
+        ellipseA(sx, sy, 3, 3, 0x60e040, 230); px(sx - 1, sy - 1, 0xd0ffb0);
+    }
 }

@@ -42,6 +42,7 @@ static void drawMount(int x, int y, int horse, int face, int seed, int frame) {
 
 static void drawMob(Mob *m, int icx, int icy) {
     if (m->flags & MF_BABY) { v9DrawBaby(m, icx, icy); return; }
+    if (drawBossHD(m, icx, icy)) return;
     const MobInfo *I = &MI[m->type]; int s = I->scale;
     int frame = ((int)m->anim) & 1;
     int id = frame ? I->spr2 : I->spr;
@@ -239,6 +240,7 @@ static void drawWorldBase(void) {
         Arrow *ar = &arrows[a];
         int sx = (int)(ar->x * TS) - icx, sy = (int)(ar->y * TS) - icy;
         float l = hypotf(ar->vx, ar->vy) + 0.001f;
+        if (ar->kind == PJ_FIRE || ar->kind == PJ_ICE || ar->kind == PJ_WEB || ar->kind == PJ_POISON) { drawProjectileHD(ar->kind, sx, sy, ar->vx, ar->vy, l, ar->t + (float)a * 0.37f); continue; }
         if (ar->kind == PJ_FIRE) { sprEx(SPR_FIREBALL, sx - 4, sy - 3, 1, 0, 0, 0, 0, 0); for (int k = 1; k < 4; k++) rectA(sx - (int)(ar->vx / l * k * 3) - 1, sy - (int)(ar->vy / l * k * 3) - 1, 3, 3, 0xff8020, 160 - k * 40); continue; }
         if (ar->kind == PJ_ICE) { for (int k = 0; k < 6; k++) px(sx - (int)(ar->vx / l * k), sy - (int)(ar->vy / l * k), k < 2 ? 0xffffff : 0x8ac8f0); rect(sx - 1, sy - 1, 3, 3, 0xc8e8ff); continue; }
         if (ar->kind == PJ_WEB) { rect(sx - 2, sy, 5, 1, 0xf0f0f0); rect(sx, sy - 2, 1, 5, 0xf0f0f0); px(sx - 2, sy - 2, 0xc0c0c0); px(sx + 2, sy + 2, 0xc0c0c0); px(sx + 2, sy - 2, 0xc0c0c0); px(sx - 2, sy + 2, 0xc0c0c0); continue; }

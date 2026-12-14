@@ -500,3 +500,21 @@ S['PIRATE'] = _p
 S['PIRATE2'] = legs(_p, {13: ".....σσ..σσ.....", 14: ".....σσ..kk....."})
 S['WARDEN'] = retint(S['SKELETON'], ['υ', 'τ', 'τ', 'w', 'w'])
 S['WARDEN2'] = retint(S['SKELETON2'], ['υ', 'τ', 'τ', 'w', 'w']) if 'SKELETON2' in S else S['WARDEN']
+# creative spawn egg: H = egg colour, J = spots (set per item in itemHead/itemHeadD)
+S['I_SPAWNEGG'] = [
+"................",
+"......kkkk......",
+".....kHHHHk.....",
+"....kHwHHJJk....",
+"....kwHHHJJk....",
+"...kHHHHHHHHk...",
+"...kHJJHHHHHk...",
+"...kHJJHHHJJk...",
+"..kHHHHHHHJJHk..",
+"..kHHHHHHHHHHk..",
+"..kHHHJJHHHHHk..",
+"..kHHHJJHHHJHk..",
+"...kHHHHHHHHk...",
+"....kHHHHHHk....",
+".....kkkkkk.....",
+"................"]

@@ -1,5 +1,5 @@
 /* v9 (5.3) forward declarations */
-#define GAME_VERSION "5.4.0"
+#define GAME_VERSION "5.5.0"
 static volatile int updState;            /* 0 nothing, 1 update available, 2 downloading, 3 ready -> restart, 4 failed */
 static char updVer[32]; static volatile float updProg;
 static void (*platformUpdate)(void) = 0;
@@ -36,3 +36,9 @@ static const char *gfxLabel(void);
 static void toggleFs(void);
 static const char *fsLabel(void);
 static void fitText(const char *s, char *o, int n, int maxw);
+static int drawBossHD(Mob *m, int icx, int icy);
+static void addRing(float x, float y, float r, float life, uint32_t c);
+static void drawProjectileHD(int kind, int sx, int sy, float vx, float vy, float l, float t);
+static uint32_t bossColor(int t);
+static void drawRings(int icx, int icy, float dt);
+static void v9SpawnEgg(int type, float x, float y);

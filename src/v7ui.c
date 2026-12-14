@@ -115,20 +115,56 @@ static void drawNewWorld(Input *in) {
     if (uiBtn(in, "Anuluj", 374, 256, 96, 28, 0x5a5040, 1) || in->pressed[K_ESC]) mode = MODE_SPLIST;
 }
 
-/* ---------------- creative inventory ---------------- */
+/* ---------------- creative inventory (sorted into categories) ---------------- */
+enum { CC_TOOLS, CC_WEAP, CC_ARMOR, CC_BUILD, CC_FURN, CC_PLANT, CC_FOOD, CC_POT, CC_MAT, CC_BOSS, CC_N };
+static const char *CCNAME[CC_N] = {"Narzędzia", "Broń", "Zbroje i amulety", "Budowanie", "Meble i dom", "Rośliny i nasiona", "Jedzenie", "Mikstury", "Surowce", "Bossowie i jaja"};
+static const int CCICON[CC_N] = {I_PICK3, I_SWORD3, I_ARMOR3, I_BRICKW, I_BED, I_SAPLING, I_BREAD, I_POT_HEAL, I_DIAMOND, I_SEGG_DRAGON};
+static int creativeCat(int it) {
+    const ItemInfo *I = &IT[it]; int t = I->tool, pl = I->place;
+    if ((it >= I_SEGG_ZKING && it <= I_SEGG_ZOMBIE) || it == I_EGG || it == I_SPIDEREGG || it == I_DRAGONEGG || it == I_TOTEMICE || it == I_BAIT ||
+        it == I_ICECORE || it == I_QUEENEYE || it == I_DRAGONSCALE || it == I_CROWN || it == I_GOLEMCORE || it == I_ALTAR || it == I_CRYSTAL) return CC_BOSS;
+    if (t == T_POTION || isPotion(it) || it == I_BANDAGE || it == I_MEDKIT) return CC_POT;
+    if (t == T_SWORD || t == T_SPEAR || t == T_BOW || it == I_ARROW) return CC_WEAP;
+    if (t == T_ARMOR || t == T_ACC || it == I_SKIN_E || it == I_SKIN_F) return CC_ARMOR;
+    if (t == T_PICK || t == T_AXE || t == T_HOE || t == T_ROD || t == T_SHOVEL || t == T_SHEARS || t == T_BUCKET || it == I_MAP || it == I_BOAT || it == I_SHIP ||
+        it == I_SADDLE || it == I_TREASUREMAP || it == I_WORM || it == I_LANTERN || it == I_SEACHEST) return CC_TOOLS;
+    if (pl > 0 && pl < O_COUNT) {
+        if (isCrop(pl) || isFruitTree(pl) || pl == O_SAPLING || it == I_SEEDS || it == I_SAPLING) return CC_PLANT;
+        if (OB[pl].wall || it == I_DOOR || it == I_FENCE || it == I_FLOOR || it == I_CARPET || it == I_TORCH || it == I_SPIKES || it == I_TOWER || it == I_WALLW || it == I_WALLS || it == I_BRICKW || it == I_GLASSW) return CC_BUILD;
+        return CC_FURN;
+    }
+    if (it == I_SEEDS || it == I_SAPLING || it == I_APPLESAP || it == I_CHERRYSAP || it == I_GRAPESEED) return CC_PLANT;
+    if ((I->food > 0 || I->drink > 0) && it != I_GOLDFISH && it != I_LEGENDFISH) return CC_FOOD;
+    if (it == I_GOLDFISH || it == I_LEGENDFISH) return CC_FOOD;
+    return CC_MAT;
+}
 static void drawCreativeTab(Input *in) {
-    text("LPM: weź  Shift+LPM: do plecaka  Kółko: przewiń", 306, 32, 0x90e0ff);
-    static int scroll; const int COLS = 13, VIS = 11; int rows = (I_COUNT - 2) / COLS + 1;
+    static int cat = -1, scroll, lastCat = -2;
+    /* category buttons */
+    for (int c = -1; c < CC_N; c++) {
+        int x = 304 + (c + 1) * 28, y = 30; int sel = c == cat, hov = in->mx >= x && in->mx < x + 26 && in->my >= y && in->my < y + 22;
+        panel(x, y, 26, 22, sel ? 0x6a5a30 : hov ? 0x4a4438 : 0x2e2a24);
+        if (c < 0) textC("ALL", x + 13, y + 7, 1, sel ? 0xffe080 : 0xc0b8a0); else itemIcon(CCICON[c], x + 5, y + 3, 1);
+        if (hov) { const char *nm = c < 0 ? "Wszystko (posortowane)" : CCNAME[c]; int w = textLen(nm) + 8; rectA(in->mx - w / 2, y + 25, w, 13, 0, 220); text(nm, in->mx - w / 2 + 4, y + 27, 0xffe080); }
+        if (hov && in->lmbp) { cat = c; sfx_play(SFX_CLICK, 0.7f, 1.2f); }
+    }
+    if (cat != lastCat) { scroll = 0; lastCat = cat; }
+    /* build the sorted list: by category, then by enum order */
+    static int list[256]; int nl = 0;
+    for (int c = 0; c < CC_N; c++) { if (cat >= 0 && c != cat) continue; for (int it = 1; it < I_COUNT; it++) if (creativeCat(it) == c) list[nl++] = it; }
+    const int COLS = 13, VIS = 10, Y0 = 58; int rows = (nl + COLS - 1) / COLS;
     if (in->wheel && in->mx >= 300) scroll -= in->wheel > 0 ? 1 : -1;
     if (scroll > rows - VIS) scroll = rows - VIS; if (scroll < 0) scroll = 0;
-    if (rows > VIS) { int bh = 264 * VIS / rows, by = 46 + (264 - bh) * scroll / (rows - VIS); rect(617, 46, 4, 264, 0x1e1a16); rect(617, by, 4, bh, 0x9a8a60); }
-    int n = 0;
-    for (int it = 1; it < I_COUNT; it++) {
-        int col = n % COLS, row = n / COLS - scroll, x = 304 + col * 24, y = 46 + row * 24; n++;
+    if (rows > VIS) { int bh = 240 * VIS / rows, by = Y0 + (240 - bh) * scroll / (rows - VIS); rect(617, Y0, 4, 240, 0x1e1a16); rect(617, by, 4, bh, 0x9a8a60); }
+    int prevC = -1;
+    for (int n = 0; n < nl; n++) {
+        int it = list[n], col = n % COLS, row = n / COLS - scroll, x = 304 + col * 24, y = Y0 + row * 24;
+        int c = creativeCat(it); int newSec = c != prevC; prevC = c;
         if (row < 0) continue;
         if (row >= VIS) break;
         int hov = in->mx >= x && in->mx < x + 23 && in->my >= y && in->my < y + 23;
-        rect(x, y, 23, 23, hov ? 0x5a5650 : 0x2e2a24);
+        rect(x, y, 23, 23, hov ? 0x5a5650 : (c & 1) ? 0x2a2620 : 0x322e27);
+        if (newSec && cat < 0) { rect(x, y, 2, 23, 0xffe080); }
         itemIcon(it, x + 3, y + 3, 1);
         if (hov) {
             if (in->lmbp && !held.item) {
@@ -139,6 +175,7 @@ static void drawCreativeTab(Input *in) {
             if (!held.item) tooltip(in, it, 0);
         }
     }
+    { char b[64]; snprintf(b, sizeof b, "%s  (%d)   LPM: weź  Shift: do plecaka", cat < 0 ? "Wszystko" : CCNAME[cat], nl); char t[80]; fitText(b, t, sizeof t, 310); text(t, 306, Y0 + VIS * 24 + 2, 0x90e0ff); }
 }
 
 /* ---------------- multiplayer browser ---------------- */

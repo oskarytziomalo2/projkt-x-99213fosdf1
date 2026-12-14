@@ -410,6 +410,7 @@ static void netHandle(int from, int kind, int conn, uint64_t sid, const uint8_t 
             else if (act == MA_MOUNT && m && m->type == M_HORSE) m->type = 0;
             else if (act == MA_HORSE) { Mob *h = spawnMob(M_HORSE, x, y); if (h) h->tame = 1; }
             else if (act == MA_FEED && m && m->type) v9Feed(m, (int)x, from);
+            else if (act == MA_SPAWN) v9SpawnEgg(idx, x, y);
             break; }
         case MSG_CHAT: { rb_u8(&r); char t[96]; int k = 0; while (k < 95 && r.p < r.n) { t[k] = (char)rb_u8(&r); if (!t[k]) break; k++; } t[k] = 0;
             char line[128]; snprintf(line, sizeof line, "%s: %s", p->name, t); chatAdd(line, PCOL[from] | 0x404040);
