@@ -317,7 +317,29 @@ static void meteorFx(void) {
         if (d < 40) setMsgC("Meteoryt uderzył! Wykop gwiezdny metal (diamentowy kilof).", 0xffa040);
     }
 }
+/* ---------------- anti-stuck: player inside a rock/tree/wall/water -> move to the nearest safe tile ---------------- */
+static float stuckT;
+static int safeTile(int x, int y) {
+    if (!inW(x, y) || layerOf(y) != layerOf(S.py)) return 0;
+    int g = S.ground[y][x];
+    if (g == G_LAVA || (!walkGround(g) && !canSwimNow)) return 0;
+    return boxFree(x + 0.5f, y + 0.5f, 0.3f, 0);
+}
+static int unstuckPlayer(void) {
+    int cx = (int)floorf(S.px), cy = (int)floorf(S.py);
+    for (int r = 0; r <= 60; r++) for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i++) {
+        if (abs(i) != r && abs(j) != r) continue;              /* ring only */
+        if (safeTile(cx + i, cy + j)) { S.px = cx + i + 0.5f; S.py = cy + j + 0.5f; return 1; }
+    }
+    return 0;
+}
+static void v9Unstuck(float dt) {
+    if (boxFree(S.px, S.py, 0.3f, 0)) { stuckT = 0; return; }
+    stuckT += dt;
+    if (stuckT > 0.35f) { stuckT = 0; if (unstuckPlayer()) { popup(S.px, S.py - 1.2f, "Przeniesiono w bezpieczne miejsce", 0x90ff90); burst(S.px, S.py - 0.4f, 0xd0ffd0, 10, 2); } }
+}
 static void v9PlayerTick(float dt, float *sp) {
+    v9Unstuck(dt);
     if (meteorFxT > 0) { meteorFxT -= dt; if (meteorFxT <= 0) meteorFx(); }
     if (S.creative) return;
     int sk = v9StormKind();
