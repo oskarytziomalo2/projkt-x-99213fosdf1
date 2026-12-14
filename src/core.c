@@ -46,6 +46,7 @@ typedef struct {
 /* ---------------- runtime ---------------- */
 enum { MODE_TITLE, MODE_PLAY, MODE_INV, MODE_PAUSE, MODE_DEAD, MODE_HELP, MODE_NEWGAME, MODE_MAP, MODE_MP, MODE_MPLIST, MODE_MPIP, MODE_NETWAIT, MODE_MPHOST, MODE_SKIN, MODE_SPLIST, MODE_NEWWORLD, MODE_ADDSERVER, MODE_HOSTSET };
 static uint32_t *FB;
+static int gfxLevel = 2;   /* graphics: 0 low, 1 medium, 2 high, 3 ultra */
 static int mode = MODE_TITLE, prevMode = MODE_PLAY, wantQuit = 0, hasSave = 0;
 static float camx, camy, gtime, atkCd, swingT, drinkCd, hurtFlash, msgT, sleepFade, walkT, autosaveT, shake;
 static int tgx = -1, tgy = -1, hvx = -1, hvy = -1; static float harvest;
@@ -110,14 +111,99 @@ static void ellipseA(int cx, int cy, int rx, int ry, uint32_t c, int a) {
 }
 /* bevelled panel */
 static void panel(int x, int y, int w, int h, uint32_t base) {
+    if (gfxLevel >= 3 && w > 6 && h > 6) {   /* Ultra: beveled panel with a soft vertical gradient */
+        rect(x, y, w, h, 0x0a0a08);
+        for (int j = 2; j < h - 2; j++) { int t = (j - 2) * 256 / (h - 4); uint32_t c = t < 128 ? mixc(base, 0xffffff, (128 - t) * 30 / 128) : mixc(base, 0x000000, (t - 128) * 50 / 128); rect(x + 2, y + j, w - 4, 1, c); }
+        rect(x + 1, y + 1, w - 2, 1, mixc(base, 0xffffff, 90)); rect(x + 1, y + 1, 1, h - 2, mixc(base, 0xffffff, 55));
+        rect(x + 1, y + h - 2, w - 2, 1, mixc(base, 0x000000, 110)); rect(x + w - 2, y + 1, 1, h - 2, mixc(base, 0x000000, 80));
+        return;
+    }
     rect(x, y, w, h, 0x0e0e0c);
     rect(x + 1, y + 1, w - 2, h - 2, mixc(base, 0xffffff, 40));
     rect(x + 2, y + 2, w - 3, h - 3, mixc(base, 0x000000, 70));
     rect(x + 2, y + 2, w - 4, h - 4, base);
 }
 static int swayOff = 0, swayRows = 0, dimIcon = 0;
+
+/* ---- HD sprite look (High/Ultra): edge light & shade, volume gradient, soft dark outline ---- */
+static uint8_t *SPRE;                     /* per pixel: 1 top open, 2 left open, 4 bottom open, 8 right open */
+static int SPREO[NSPR];
+static uint8_t SPRTILE[NSPR];             /* sprite fills its whole box (walls, floors) -> no outline */
+static void sprEdgeInit(void) {
+    int tot = 0; for (int k = 0; k < NSPR; k++) { SPREO[k] = tot; tot += SPRW[k] * SPRH[k]; }
+    SPRE = calloc(tot, 1); if (!SPRE) return;
+    for (int k = 0; k < NSPR; k++) {
+        const uint8_t *d = SPRDATA + SPROFF[k]; int w = SPRW[k], h = SPRH[k], op = 0; uint8_t *e = SPRE + SPREO[k];
+        for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
+            if (!d[j * w + i]) continue; op++;
+            uint8_t f = 0;
+            if (j == 0 || !d[(j - 1) * w + i]) f |= 1;
+            if (i == 0 || !d[j * w + i - 1]) f |= 2;
+            if (j == h - 1 || !d[(j + 1) * w + i]) f |= 4;
+            if (i == w - 1 || !d[j * w + i + 1]) f |= 8;
+            e[j * w + i] = f;
+        }
+        SPRTILE[k] = op * 10 > w * h * 9;
+    }
+}
+static int sprOpaque(const uint8_t *d, int w, int h, int i, int j, int flip) { if (i < 0 || j < 0 || i >= w || j >= h) return 0; return d[j * w + (flip ? w - 1 - i : i)] != 0; }
+/* helpers for custom-coloured sprites (player): outline + shaded colour */
+static void hdOutline(int id, int x, int y, int s, int flip) {
+    if (gfxLevel < 3) return; if (!SPRE) sprEdgeInit(); if (!SPRE || SPRTILE[id]) return;
+    const uint8_t *d = SPRDATA + SPROFF[id]; int w = SPRW[id], h = SPRH[id];
+    for (int j = -1; j <= h; j++) for (int i = -1; i <= w; i++) {
+        if (sprOpaque(d, w, h, i, j, flip)) continue;
+        if (!sprOpaque(d, w, h, i - 1, j, flip) && !sprOpaque(d, w, h, i + 1, j, flip) && !sprOpaque(d, w, h, i, j - 1, flip) && !sprOpaque(d, w, h, i, j + 1, flip)) continue;
+        for (int b = 0; b < s; b++) for (int a = 0; a < s; a++) { int xx = x + i * s + a, yy = y + j * s + b; if ((unsigned)xx < SW && (unsigned)yy < SH) FB[yy * SW + xx] = mixc(FB[yy * SW + xx], 0x120e16, 140); }
+    }
+}
+static uint32_t hdShade(int id, int i, int j, int flip, uint32_t c) {
+    if (gfxLevel < 2) return c; if (!SPRE) sprEdgeInit(); if (!SPRE) return c;
+    int w = SPRW[id], h = SPRH[id], si = flip ? w - 1 - i : i, ultra = gfxLevel >= 3;
+    uint8_t f = SPRE[SPREO[id] + j * w + si]; if (flip) f = (f & 5) | ((f & 2) << 2) | ((f & 8) >> 2);
+    if (f & 1) c = mixc(c, 0xffffff, ultra ? 58 : 38); else if (f & 2) c = mixc(c, 0xfff4e0, ultra ? 32 : 20);
+    if (f & 4) c = mixc(c, 0x000000, ultra ? 66 : 46); else if (f & 8) c = mixc(c, 0x000000, ultra ? 38 : 24);
+    if (ultra) { int t = j * 2 - h; c = t < 0 ? mixc(c, 0xffffff, -t * 14 / h) : mixc(c, 0x101020, t * 22 / h); }
+    return c;
+}
 static void sprEx(int id, int x, int y, int s, int flip, uint32_t head, uint32_t headd, int flash, uint32_t flashc) {
     const uint8_t *d = SPRDATA + SPROFF[id]; int w = SPRW[id], h = SPRH[id];
+    if (gfxLevel >= 2) {
+        if (!SPRE) sprEdgeInit();
+        if (SPRE) {
+            const uint8_t *e = SPRE + SPREO[id]; int ultra = gfxLevel >= 3;
+            if (ultra && !SPRTILE[id]) {   /* soft dark outline around the shape */
+                for (int j = -1; j <= h; j++) {
+                    int ox = (j >= 0 && j < swayRows) ? swayOff : 0;
+                    for (int i = -1; i <= w; i++) {
+                        if (sprOpaque(d, w, h, i, j, flip)) continue;
+                        if (!sprOpaque(d, w, h, i - 1, j, flip) && !sprOpaque(d, w, h, i + 1, j, flip) && !sprOpaque(d, w, h, i, j - 1, flip) && !sprOpaque(d, w, h, i, j + 1, flip)) continue;
+                        int X = x + (i + ox) * s, Y = y + j * s;
+                        for (int b = 0; b < s; b++) for (int a = 0; a < s; a++) { int xx = X + a, yy = Y + b; if ((unsigned)xx < SW && (unsigned)yy < SH) FB[yy * SW + xx] = mixc(FB[yy * SW + xx], 0x120e16, 140); }
+                    }
+                }
+            }
+            for (int j = 0; j < h; j++) {
+                int ox = j < swayRows ? swayOff : 0;
+                for (int i = 0; i < w; i++) {
+                    int si = flip ? w - 1 - i : i; uint8_t v = d[j * w + si];
+                    if (!v) continue;
+                    uint32_t c = SPAL[v];
+                    if (v == SPAL_H) c = head; else if (v == SPAL_J) c = headd;
+                    uint8_t f = e[j * w + si]; if (flip) f = (f & 5) | ((f & 2) << 2) | ((f & 8) >> 2);
+                    if (f & 1) c = mixc(c, 0xffffff, ultra ? 58 : 38);
+                    else if (f & 2) c = mixc(c, 0xfff4e0, ultra ? 32 : 20);
+                    if (f & 4) c = mixc(c, 0x000000, ultra ? 66 : 46);
+                    else if (f & 8) c = mixc(c, 0x000000, ultra ? 38 : 24);
+                    if (ultra && !SPRTILE[id]) { int t = j * 2 - h; c = t < 0 ? mixc(c, 0xffffff, -t * 14 / h) : mixc(c, 0x101020, t * 22 / h); }
+                    if (flash) c = mixc(c, flashc, flash);
+                    if (dimIcon) { uint32_t g = (((c >> 16) & 255) + ((c >> 8) & 255) + (c & 255)) / 3; c = mixc(c, g * 0x10101, 180); c = mixc(c, 0x202020, 110); }
+                    if (s == 1) px(x + i + ox, y + j, c); else rect(x + (i + ox) * s, y + j * s, s, s, c);
+                }
+            }
+            return;
+        }
+    }
     for (int j = 0; j < h; j++) {
         int ox = j < swayRows ? swayOff : 0;
         for (int i = 0; i < w; i++) {
@@ -158,9 +244,24 @@ static uint32_t itemHeadD(int item) {
     int t = IT[item].tier; if (IT[item].tool == T_ARMOR && t == 1) return 0x6a3a1a; if (IT[item].tool == T_ARMOR && t == 2) return 0x9a8a70;
     return TIERD[t];
 }
+
+static int rareItem(int it);
 static void itemIcon(int item, int x, int y, int s) {
     if (!item) return;
-    sprEx(IT[item].spr, x, y, s, 0, itemHead(item), itemHeadD(item), 0, 0);
+    int id = IT[item].spr;
+    if (gfxLevel >= 3) {   /* soft drop shadow under the icon */
+        const uint8_t *d = SPRDATA + SPROFF[id]; int w = SPRW[id], h = SPRH[id];
+        for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) if (d[j * w + i]) { int X = x + (i + 1) * s, Y = y + (j + 1) * s; for (int b = 0; b < s; b++) for (int a = 0; a < s; a++) { int xx = X + a, yy = Y + b; if ((unsigned)xx < SW && (unsigned)yy < SH) FB[yy * SW + xx] = mixc(FB[yy * SW + xx], 0, 90); } }
+    }
+    sprEx(id, x, y, s, 0, itemHead(item), itemHeadD(item), 0, 0);
+    if (gfxLevel >= 3 && rareItem(item)) {   /* moving glint on precious items */
+        const uint8_t *d = SPRDATA + SPROFF[id]; int w = SPRW[id], h = SPRH[id];
+        float t = fmodf(gtime * 0.7f + (item % 7) * 0.13f, 1.6f) * (w + h) - h;
+        for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
+            if (!d[j * w + i]) continue; float dd = (i + j) - (t + h); if (dd < -1.5f || dd > 1.5f) continue;
+            int X = x + i * s, Y = y + j * s; for (int b = 0; b < s; b++) for (int a = 0; a < s; a++) { int xx = X + a, yy = Y + b; if ((unsigned)xx < SW && (unsigned)yy < SH) FB[yy * SW + xx] = mixc(FB[yy * SW + xx], 0xffffff, dd > -0.5f && dd < 0.5f ? 170 : 90); }
+        }
+    }
 }
 
 /* UTF-8 text with Polish diacritics */

@@ -108,6 +108,49 @@ static void gfxAfterGround(int icx, int icy, int tx0, int ty0, int tx1, int ty1)
         if (sx > -16 && sy > -16 && sx < SW && sy < SH) for (int k = 2; k < 14; k++) { rect(sx + k, sy + k, 2, 2, 0xb01818); rect(sx + 15 - k, sy + k, 2, 2, 0xb01818); }
     }
     if (gfxLevel < 2) return;
+    /* large-scale colour variation of the ground (kills the tiled look) */
+    {
+        int step = 4;
+        for (int y = 0; y < SH; y += step) for (int x = 0; x < SW; x += step) {
+            float n = cloudN((x + icx) / 96.f, (y + icy) / 96.f) * 0.6f + cloudN((x + icx) / 37.f + 50, (y + icy) / 37.f) * 0.4f;
+            int d = (int)((n - 0.5f) * (gfxLevel >= 3 ? 36 : 22));
+            if (!d) continue;
+            for (int j = 0; j < step && y + j < SH; j++) for (int i = 0; i < step; i++) { uint32_t *p = &FB[(y + j) * SW + x + i]; *p = d > 0 ? mixc(*p, 0xfff8e0, d) : mixc(*p, 0x0a0c10, -d); }
+        }
+    }
+    /* Ultra: ambient occlusion along walls and around rocks/trees bases */
+    if (gfxLevel >= 3) for (int ty = ty0; ty <= ty1; ty++) for (int tx = tx0; tx <= tx1; tx++) {
+        if (!inW(tx, ty)) continue; int o = S.obj[ty][tx];
+        int sx = tx * TS - icx, sy = ty * TS - icy;
+        if (o && (OB[o].wall || o == O_DWALL || isOreRock(o) || o == O_CAVEROCK)) {
+            static const int AO[4] = {80, 55, 32, 14};
+            for (int k = 0; k < 4; k++) {
+                if (inW(tx, ty + 1) && !OB[S.obj[ty + 1][tx]].solid) for (int i = 0; i < 16; i++) { int x = sx + i, y = sy + 16 + k; if ((unsigned)x < SW && (unsigned)y < SH) FB[y * SW + x] = mixc(FB[y * SW + x], 0, AO[k]); }
+                if (inW(tx - 1, ty) && !OB[S.obj[ty][tx - 1]].solid) for (int j = 0; j < 16; j++) { int x = sx - 1 - k, y = sy + j; if ((unsigned)x < SW && (unsigned)y < SH) FB[y * SW + x] = mixc(FB[y * SW + x], 0, AO[k] / 2); }
+                if (inW(tx + 1, ty) && !OB[S.obj[ty][tx + 1]].solid) for (int j = 0; j < 16; j++) { int x = sx + 16 + k, y = sy + j; if ((unsigned)x < SW && (unsigned)y < SH) FB[y * SW + x] = mixc(FB[y * SW + x], 0, AO[k] / 2); }
+            }
+        }
+    }
+    /* Ultra: animated water - wave highlights, darker depth, moving shore foam */
+    if (gfxLevel >= 3 && !iceNow) for (int ty = ty0; ty <= ty1; ty++) for (int tx = tx0; tx <= tx1; tx++) {
+        if (!inW(tx, ty)) continue; int g = S.ground[ty][tx]; if (g != G_WATER && g != G_DEEP) continue;
+        int sx = tx * TS - icx, sy = ty * TS - icy;
+        for (int r = 0; r < 4; r++) {
+            int wy = sy + r * 4 + 1; float ph = gtime * 1.6f + (tx * 16 + ty * 7 + r * 11) * 0.21f;
+            int wx = sx + (int)((sinf(ph) * 0.5f + 0.5f) * 10), len = 3 + (int)((sinf(ph * 0.7f) * 0.5f + 0.5f) * 3);
+            for (int i = 0; i < len; i++) { int x = wx + i, y = wy + (int)(sinf((x + icx) * 0.4f + gtime * 2) * 0.8f); if ((unsigned)x < SW && (unsigned)y < SH) FB[y * SW + x] = mixc(FB[y * SW + x], 0xd8f0ff, g == G_DEEP ? 55 : 80); }
+        }
+        static const int NX[4] = {0, 0, -1, 1}, NY[4] = {-1, 1, 0, 0};
+        for (int k = 0; k < 4; k++) {
+            int nx = tx + NX[k], ny = ty + NY[k]; if (!inW(nx, ny)) continue; int ng = S.ground[ny][nx]; if (ng == G_WATER || ng == G_DEEP) continue;
+            int foam = 2 + (int)((sinf(gtime * 1.8f + (tx + ty) * 0.9f) * 0.5f + 0.5f) * 2);
+            for (int a = 0; a < 16; a++) for (int b = 0; b < foam; b++) {
+                int x = k == 2 ? sx + b : k == 3 ? sx + 15 - b : sx + a, y = k == 0 ? sy + b : k == 1 ? sy + 15 - b : sy + a;
+                if ((hash2(x + icx, y + icy, (int)(gtime * 3)) & 3) == 0) continue;
+                if ((unsigned)x < SW && (unsigned)y < SH) FB[y * SW + x] = mixc(FB[y * SW + x], 0xf4fbff, 150 - b * 40);
+            }
+        }
+    }
     /* water sparkles + shore depth */
     if (surface && dayStrength() > 0.2f && !iceNow) {
         for (int ty = ty0; ty <= ty1; ty++) for (int tx = tx0; tx <= tx1; tx++) {
@@ -171,8 +214,44 @@ static void gfxAfterGround(int icx, int icy, int tx0, int ty0, int tx1, int ty1)
     }
 }
 
+/* ---------------- Ultra atmosphere: falling leaves, dust in sunlight, morning fog, light shafts ---------------- */
+static void ultraAtmosphere(int icx, int icy) {
+    if (gfxLevel < 3 || S.py >= SURF) return;
+    float ds = dayStrength(); int ssn = seasonOf(S.day);
+    int tx0 = icx / TS - 1, ty0 = icy / TS - 2, tx1 = (icx + SW) / TS + 1, ty1 = (icy + SH) / TS + 1;
+    static const uint32_t LEAF[4][2] = {{0x7ad060, 0xf0a0c0}, {0x4aa040, 0x6ac050}, {0xe08a30, 0xc84a20}, {0xf0f4ff, 0xd8e4f0}};
+    for (int ty = ty0; ty <= ty1; ty++) for (int tx = tx0; tx <= tx1; tx++) {
+        if (!inW(tx, ty)) continue; int o = S.obj[ty][tx]; if (!(isTree(o) || isFruitTree(o))) continue;
+        uint32_t h = hash2(tx, ty, 515); if (h % 3) continue;
+        float t = fmodf(gtime * (0.12f + (h & 7) * 0.01f) + (h >> 8 & 255) / 255.f, 1.f);
+        int x = tx * TS - icx + 3 + (int)(h % 10) + (int)(sinf(gtime * 2 + h) * 4 * t), y = ty * TS - icy - 6 + (int)(t * 26);
+        uint32_t c = LEAF[ssn][(h >> 4) & 1]; int a = t > 0.8f ? (int)((1 - t) * 5 * 255) : 255;
+        if ((unsigned)x < SW - 1 && (unsigned)y < SH) { FB[y * SW + x] = mixc(FB[y * SW + x], c, a); FB[y * SW + x + 1] = mixc(FB[y * SW + x + 1], mixc(c, 0, 60), a); }
+    }
+    if (ds > 0.3f && !S.rain) for (int k = 0; k < 70; k++) {   /* dust / pollen floating in the light */
+        uint32_t h = hash2(k, 77, 9); float t = gtime * (0.05f + (h & 15) * 0.004f);
+        int x = (int)(fmodf((h % SW) + t * 60 + sinf(t * 7 + k) * 8 + SW * 4 - icx * 0.15f, SW)), y = (int)(fmodf(((h >> 10) % SH) - t * 25 + SH * 8 - icy * 0.15f, SH));
+        int a = (int)((sinf(gtime * 1.5f + k) * 0.5f + 0.5f) * 140 * ds);
+        FB[y * SW + x] = mixc(FB[y * SW + x], 0xfff8d0, a);
+    }
+    float tm = S.time;   /* morning mist */
+    float fog = tm > 0.93f ? (tm - 0.93f) / 0.07f : tm < 0.12f ? 1 - tm / 0.12f : 0;
+    if (S.rain) fog = fmaxf(fog, 0.35f);
+    if (fog > 0.02f) for (int y = 0; y < SH; y += 2) for (int x = 0; x < SW; x += 2) {
+        float n = cloudN((x + icx) / 70.f + gtime * 0.05f, (y + icy) / 50.f); int a = (int)((n - 0.35f) * 200 * fog); if (a <= 0) continue; if (a > 110) a = 110;
+        for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { uint32_t *p = &FB[(y + j) * SW + x + i]; *p = mixc(*p, 0xdde6ee, a); }
+    }
+    float glow = (tm > 0.56f && tm < 0.7f) ? 1 - fabsf(tm - 0.63f) / 0.07f : 0;   /* golden-hour light shafts */
+    if (glow > 0.05f && !S.rain) for (int y = 0; y < SH; y++) for (int x = 0; x < SW; x++) {
+        float b = sinf((x + y * 0.6f + icx * 0.3f) * 0.035f + gtime * 0.2f) * sinf((x * 0.5f - y + icx * 0.1f) * 0.013f);
+        if (b < 0.55f) continue; int a = (int)((b - 0.55f) * 80 * glow);
+        uint32_t c = FB[y * SW + x]; int r = ((c >> 16) & 255) + a, g = ((c >> 8) & 255) + a * 3 / 4, bl = (c & 255) + a / 4;
+        FB[y * SW + x] = (uint32_t)((r > 255 ? 255 : r) << 16 | (g > 255 ? 255 : g) << 8 | (bl > 255 ? 255 : bl));
+    }
+}
 /* ---------------- tornado & meteor ---------------- */
 static void gfxAfterWorld(int icx, int icy) {
+    ultraAtmosphere(icx, icy);
     if (S.tornT > 0 && S.py < SURF) {
         int cx = (int)(S.tornX * TS) - icx, cy = (int)(S.tornY * TS) - icy;
         if (cx > -80 && cx < SW + 80 && cy > -40 && cy < SH + 120) {
@@ -372,4 +451,9 @@ static void drawWeather(void) {
         for (int i = 0; i < 40; i++) { uint32_t h = hash2(i, slot, 4321); int x = (int)(h % SW), y = (int)((h >> 10) % SH); float ph = fmodf(gtime * 12, 1);
             int r = 1 + (int)(ph * 3); for (int k = -r; k <= r; k++) { px(x + k, y - (r - abs(k)) / 2, mixc(FB[y * SW + (x + k >= 0 && x + k < SW ? x + k : x)], 0xc8d8f0, 140)); } }
     }
+}
+static int rareItem(int it) {
+    return it == I_DIAMOND || it == I_RUBY || it == I_EMERALD || it == I_AMETHYST || it == I_STARMETAL || it == I_STARSWORD || it == I_LEGENDFISH || it == I_GOLDFISH ||
+           it == I_KINGSWORD || it == I_DRAGONSWORD || it == I_DRAGONSCALE || it == I_DRAGONEGG || it == I_GOLD || it == I_ROD3 || it == I_TREASUREMAP ||
+           (IT[it].tier >= 4 && (IT[it].tool == T_SWORD || IT[it].tool == T_PICK || IT[it].tool == T_ARMOR)) || IT[it].tool == T_ACC;
 }

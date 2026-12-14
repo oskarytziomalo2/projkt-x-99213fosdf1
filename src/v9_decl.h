@@ -1,5 +1,5 @@
 /* v9 (5.3) forward declarations */
-#define GAME_VERSION "5.3.2"
+#define GAME_VERSION "5.4.0"
 static volatile int updState;            /* 0 nothing, 1 update available, 2 downloading, 3 ready -> restart, 4 failed */
 static char updVer[32]; static volatile float updProg;
 static void (*platformUpdate)(void) = 0;
@@ -8,7 +8,6 @@ static void (*platformUpdate)(void) = 0;
 #define MF_PET 8
 #define MF_FARM 16
 #define MF_SIT 32
-static int gfxLevel = 2;
 static int fullscreenPref = 1, fullscreenReq = 0;       /* platform layer applies it */
 static const char *(*platformDiscordStatus)(void) = 0;                  /* 0 low, 1 medium, 2 high, 3 ultra */
 static const char *GFXNAME[4] = {"Niskie", "Średnie", "Wysokie", "Ultra"};

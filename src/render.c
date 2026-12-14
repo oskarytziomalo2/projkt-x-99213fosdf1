@@ -17,12 +17,14 @@ static void drawFlame(int fx, int fy, int fw, int fh, int seed) {
 static void drawChar(int id, int sx, int sy, int s, int flip, int shirt, int hair, int skinI, int flash, uint32_t flashc) {
     const uint8_t *d = SPRDATA + SPROFF[id]; int w = SPRW[id], h = SPRH[id];
     uint32_t sc = SHIRTC[shirt % 10], hc = HAIRC[hair % 8], kc = SKINC[skinI % 4];
+    hdOutline(id, sx, sy, s, flip);
     for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
         uint8_t v = d[j * w + (flip ? w - 1 - i : i)]; if (!v) continue;
         uint32_t c = SPAL[v];
         if (c == 0x3a6ec8) c = sc; else if (c == 0x24448a) c = mixc(sc, 0, 90);
         else if (c == 0x4a2a14) c = hc; else if (c == 0x6e4424) c = mixc(hc, 0xffffff, 40);
         else if (c == 0xf0c090) c = kc; else if (c == 0xc89060) c = mixc(kc, 0, 50);
+        c = hdShade(id, i, j, flip, c);
         if (flash) c = mixc(c, flashc, flash);
         if (s == 1) px(sx + i, sy + j, c); else rect(sx + i * s, sy + j * s, s, s, c);
     }
