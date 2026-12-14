@@ -1,0 +1,82 @@
+DEEPWILD - MULTIPLAYER (do 4 graczy)
+=============================================
+
+W folderze musza byc razem:
+  Deepwild.exe   - gra
+  steam_api64.dll      - biblioteka Steam (do gry przez Steam)
+  steam_appid.txt      - zawiera 480 (testowa aplikacja Steam "Spacewar")
+
+-------------------------------------------------
+1) DODANIE GRY DO STEAM (kazdy gracz robi to samo)
+-------------------------------------------------
+ 1. Rozpakuj caly folder Deepwild (np. na Pulpit albo do C:\Gry).
+ 2. Wlacz Steam i zaloguj sie.
+ 3. Steam -> Biblioteka -> na dole "+ Dodaj gre" -> "Dodaj gre spoza Steam..."
+ 4. Kliknij "Przegladaj", wskaz Deepwild.exe i kliknij "Dodaj wybrane programy".
+ 5. Uruchamiaj gre ZAWSZE ze Steam (z biblioteki). Znajomi zobacza, ze grasz w "Spacewar".
+
+-------------------------------------------------
+2) GRA ZE ZNAJOMYMI PRZEZ STEAM
+-------------------------------------------------
+ GOSPODARZ:
+  1. Menu glowne -> Multiplayer -> "Hostuj gre" (twoj zapisany swiat albo nowy).
+  2. W grze nacisnij Esc -> "Zapros znajomych (Steam)" i wybierz kolegow.
+     (Mozesz tez uzyc Shift+Tab -> Znajomi -> PPM na koledze -> Zapros do gry.)
+
+ KOLEGA:
+  1. Uruchom gre ze Steam.
+  2. Kliknij zaproszenie w czacie Steam ("Dolacz do gry")
+     ALBO w grze: Multiplayer -> "Dolacz - gry znajomych (Steam)" i wybierz swiat.
+
+ Na gorze menu Multiplayer widac status Steam. Jesli jest napisane
+ "Steam: polaczono jako ...", wszystko dziala.
+
+-------------------------------------------------
+3) GRA PRZEZ IP (bez Steam / w tej samej sieci)
+-------------------------------------------------
+  Gospodarz: Multiplayer -> Hostuj gre. W pauzie (Esc) widac "Twoje IP".
+  Kolega: Multiplayer -> "Dolacz przez IP" -> wpisz IP gospodarza -> Polacz.
+  Przez internet gospodarz musi otworzyc port 27015 (TCP) w routerze
+  albo uzyjcie programu typu Radmin VPN / Hamachi. Zapora Windows moze zapytac
+  o zgode - kliknij "Zezwalaj".
+
+-------------------------------------------------
+W GRZE
+-------------------------------------------------
+  T          - czat (Enter wysyla)
+  Esc        - pauza, lista graczy, zapraszanie, rozlaczanie
+  Kolory koszulek: gospodarz niebieski, gracze czerwony / zielony / zolty.
+  Strzalki na krawedzi ekranu pokazuja, gdzie sa koledzy.
+
+  - Swiat zapisuje gospodarz. Twoj ekwipunek z gry u kolegi zapisuje sie
+    u ciebie (minesurvival_mp_gracz.dat) i wraca, gdy znow dolaczysz.
+  - Po smierci w multiplayerze odradzasz sie i nie tracisz rzeczy.
+  - Noc moze przespac tylko gospodarz (ale kazdy moze ustawic swoje lozko jako punkt odrodzenia).
+  - Po smierci rzeczy zostaja w grobie. W czasie walki z bossem czekasz 30 s na odrodzenie.
+  - Jesli wszyscy zgina podczas walki z Krolem Zombie, boss znika.
+  - Wszyscy gracze musza miec TA SAMA wersje gry.
+
+Jesli cos nie dziala:
+  - "brak pliku steam_api64.dll" -> plik musi lezec obok Deepwild.exe.
+  - "uruchom Steam i zaloguj sie" -> wlacz Steam przed gra.
+  - Zaproszenie nie przychodzi -> uzyjcie listy "gry znajomych" w menu Multiplayer
+    albo polaczenia przez IP.
+
+NOWE W WERSJI 5.0 (multiplayer):
+  - PvP wlacza gospodarz w menu pauzy (Esc). Domyslnie jest wylaczone.
+  - Wyglad postaci (kolor koszulki, wlosow, skory) ustawisz w menu glownym i w pauzie - znajomi go widza.
+  - Kazdy gracz ma wlasny poziom, umiejetnosci, osiagniecia i zadania z wioski.
+  - Bossa pokonanego razem zalicza kazdy gracz w poblizu.
+  - Gracze w jaskini sa oznaczeni strzalka 'w jaskini'.
+  - Wszyscy gracze musza miec wersje 5.0.
+
+NOWE W WERSJI 5.1:
+  - Menu Multiplayer: zapisane serwery IP (przycisk '+ Dodaj serwer'), lista znajomych ze Steam z przyciskiem Dolacz,
+    'Hostuj swoj swiat' pozwala wybrac, ktory zapisany swiat udostepnic.
+  - Swiaty z trybem kreatywnym tez mozna hostowac - wtedy wszyscy gracze maja tryb kreatywny.
+  - Wszyscy gracze musza miec wersje 5.1.
+
+NOWE W WERSJI 5.2:
+  - DeepwildServer.exe - wlasny serwer dzialajacy 24/7 (patrz JAK_POSTAWIC_SERWER.txt).
+  - Na liscie serwerow widac ON/OFF, liczbe graczy i ping.
+  - Do 8 graczy na serwerze. Wszyscy musza miec wersje 5.2.

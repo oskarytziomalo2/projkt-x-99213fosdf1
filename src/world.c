@@ -1,0 +1,451 @@
+/* world generation, textures, inventory, chests, save/load */
+
+static float vnoise(float x, float y, uint32_t seed) {
+    int ix = (int)floorf(x), iy = (int)floorf(y); float fx = x - ix, fy = y - iy;
+    fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+    float a = (hash2(ix, iy, seed) & 0xffff) / 65535.f, b = (hash2(ix + 1, iy, seed) & 0xffff) / 65535.f;
+    float c = (hash2(ix, iy + 1, seed) & 0xffff) / 65535.f, d = (hash2(ix + 1, iy + 1, seed) & 0xffff) / 65535.f;
+    float ab = a + (b - a) * fx, cd = c + (d - c) * fx;
+    return ab + (cd - ab) * fy;
+}
+static float fbm(float x, float y, uint32_t seed) {
+    return vnoise(x, y, seed) * 0.5f + vnoise(x * 2.1f, y * 2.1f, seed + 7) * 0.28f + vnoise(x * 4.3f, y * 4.3f, seed + 13) * 0.14f + vnoise(x * 8.7f, y * 8.7f, seed + 21) * 0.08f;
+}
+
+
+static int chestNew(int x, int y);
+static int structTypeAt(int g, float r) {
+    switch (g) {
+    case G_GRASS: return r < 0.45f ? SR_CABIN : r < 0.8f ? SR_RUINS : SR_CAMP;
+    case G_FOREST: return r < 0.55f ? SR_CABIN : r < 0.8f ? SR_CAMP : SR_RUINS;
+    case G_DESERT: return r < 0.6f ? SR_TEMPLE : SR_RUINS;
+    case G_SWAMP: return SR_SWAMPHUT;
+    case G_STONE: return SR_MINE;
+    case G_SNOW: return r < 0.5f ? SR_CABIN : SR_CAMP;
+    case G_JUNGLE: return r < 0.55f ? SR_TEMPLE : SR_RUINS;
+    case G_SAVANNA: return r < 0.6f ? SR_CAMP : SR_RUINS;
+    }
+    return -1;
+}
+typedef struct { int item, mn, mx, ch; } Loot;
+static const Loot LOOT[NSTRUCT_T][14] = {
+    {{I_BREAD,1,3,60},{I_APPLE,2,4,50},{I_SEEDS,3,6,40},{I_TORCH,3,6,60},{I_COAL,2,5,40},{I_PICK2,1,1,20},{I_AXE2,1,1,20},{I_SWORD2,1,1,15},
+     {I_BANDAGE,1,2,40},{I_CARROT,2,4,30},{I_BUCKET,1,1,12},{I_EMERALD,1,2,35},{I_WOOL,2,3,30},{I_POTATO,2,4,30}},
+    {{I_IRON,2,4,50},{I_GOLD,1,3,35},{I_EMERALD,1,3,55},{I_ARROW,6,12,50},{I_BONE,2,5,40},{I_POT_HEAL,1,1,25},{I_SWORD3,1,1,10},{I_ARMOR1,1,1,15},
+     {I_DIAMOND,1,1,10},{I_BOTTLE,1,3,30},{I_BOW,1,1,15}},
+    {{I_GOLD,3,6,80},{I_EMERALD,2,5,85},{I_DIAMOND,1,2,40},{I_POT_STR,1,1,30},{I_POT_SPEED,1,1,30},{I_ACC_WIND,1,1,9},{I_ACC_FIRE,1,1,9},
+     {I_BANDAGE,1,3,40},{I_GOLEMCORE,1,1,5},{I_ARMOR3,1,1,10},{I_BONE,2,4,50}},
+    {{I_BOTTLE,2,4,70},{I_POT_HEAL,1,2,40},{I_POT_NIGHT,1,1,35},{I_POT_REGEN,1,1,30},{I_SHROOMG,2,4,60},{I_SLIMEBALL,1,3,50},{I_MUSHROOM,2,4,50},
+     {I_EMERALD,1,2,45},{I_ACC_OWL,1,1,10},{I_SUGAR,1,3,30}},
+    {{I_COAL,4,8,80},{I_IRONORE,3,6,70},{I_GOLDORE,1,3,40},{I_PICK3,1,1,15},{I_TORCH,4,8,70},{I_DIAMOND,1,1,15},{I_LANTERN,1,1,20},{I_BREAD,1,2,40},
+     {I_EMERALD,1,2,30},{I_SHOVEL,1,1,20}},
+    {{I_COOKED,2,4,60},{I_BANDAGE,1,2,40},{I_ARROW,4,10,50},{I_BOW,1,1,20},{I_LEATHER,2,4,50},{I_STRING,1,3,40},{I_EMERALD,1,1,30},{I_SKIN_E,1,1,25},
+     {I_FUR,1,3,30},{I_ROD,1,1,20}},
+    {{I_IRON,2,5,70},{I_GOLD,1,2,40},{I_BREAD,2,4,60},{I_EMERALD,2,4,60},{I_SADDLE,1,1,25},{I_ARROW,6,12,40},{I_COAL,3,6,50},{I_SWORD3,1,1,10},{I_SEEDS,3,6,40}},
+    {{I_DIAMOND,2,4,80},{I_EMERALD,4,8,90},{I_RUBY,1,2,50},{I_AMETHYST,2,4,60},{I_GOLD,3,6,70},{I_POT_REGEN,1,2,40},{I_ACC_SEA,1,1,25},{I_GOLEMCORE,1,1,15},
+     {I_COCONUT,2,4,60},{I_SWORD4,1,1,20}},
+    {{I_DIAMOND,1,3,60},{I_GOLD,2,5,70},{I_AMETHYST,2,5,70},{I_RUBY,1,1,30},{I_OBSIDIAN,1,3,40},{I_POT_NIGHT,1,2,50},{I_TORCH,6,12,70},{I_PICK3,1,1,20},
+     {I_EMERALD,2,4,50},{I_ARMOR3,1,1,12}},
+    {{I_STRING,6,12,100},{I_SPIDEREGG,1,2,80},{I_BONE,3,6,80},{I_RUBY,1,2,40},{I_AMETHYST,1,3,50},{I_POT_HEAL,1,2,40}},
+    {{I_DIAMOND,2,5,90},{I_GOLD,4,9,100},{I_RUBY,1,3,60},{I_EMERALD,4,9,90},{I_STARMETAL,1,2,40},{I_SWORD4,1,1,30},{I_ARMOR4,1,1,20},
+     {I_POT_STR,1,2,50},{I_TREASUREMAP,1,1,40},{I_ACC_LIFE,1,1,15}},
+    {{I_GOLD,3,7,100},{I_EMERALD,3,7,90},{I_DIAMOND,1,2,50},{I_TREASUREMAP,1,1,60},{I_RAWMEAT,2,4,50},{I_ARROW,8,16,60},{I_SWORD3,1,1,30},{I_SEACHEST,1,1,50}},
+    {{I_GOLD,1,4,80},{I_EMERALD,1,3,60},{I_SEACHEST,1,2,60},{I_ROD2,1,1,25},{I_SHELL,2,4,70},{I_TREASUREMAP,1,1,30},{I_WOOD,4,8,60}},
+};
+static void lootEnchant(Slot *s);
+static void fillChest(int c, int type) {
+    int k = 0;
+    for (int i = 0; i < 14 && LOOT[type][i].item; i++) {
+        const Loot *L = &LOOT[type][i];
+        if (irand(1, 100) <= L->ch && k < 18) {
+            int n = irand(L->mn, L->mx), it = L->item;
+            S.chest[c].s[k].item = it; S.chest[c].s[k].cnt = n > IT[it].stack ? IT[it].stack : n; S.chest[c].s[k].dur = maxDur(it);
+            if (type == SR_ISLAND || type == SR_CAVE || type == SR_TEMPLE || type == SR_DUNGEON || type == SR_SHIP) lootEnchant(&S.chest[c].s[k]);
+            k++;
+        }
+    }
+    if (k == 0) { S.chest[c].s[0].item = I_EMERALD; S.chest[c].s[0].cnt = 1; }
+}
+static void setO(int x, int y, int o) { if (inW(x, y)) { S.obj[y][x] = o; S.ohp[y][x] = OB[o].hp; } }
+static void setG(int x, int y, int g) { if (inW(x, y)) S.ground[y][x] = g; }
+static void placeChest(int x, int y, int type) { setO(x, y, O_CHEST); int c = chestNew(x, y); if (c >= 0) fillChest(c, type); }
+static void buildStruct(int type, int x0, int y0) {
+    int W = type == SR_TEMPLE ? 9 : type == SR_SWAMPHUT || type == SR_CAMP || type == SR_MINE ? 5 : 7, H = type == SR_TEMPLE ? 9 : type == SR_CABIN ? 6 : W;
+    for (int j = -1; j <= H; j++) for (int i = -1; i <= W; i++) if (inW(x0 + i, y0 + j)) { S.obj[y0 + j][x0 + i] = O_NONE; if (!walkGround(S.ground[y0 + j][x0 + i])) S.ground[y0 + j][x0 + i] = G_GRASS; }
+    int cx = x0 + W / 2;
+    if (type == SR_CABIN || type == SR_SWAMPHUT) {
+        for (int j = 0; j < H; j++) for (int i = 0; i < W; i++) {
+            int edge = i == 0 || j == 0 || i == W - 1 || j == H - 1;
+            setG(x0 + i, y0 + j, G_FLOOR);
+            if (edge && !(j == H - 1 && x0 + i == cx) && frand() > 0.12f) setO(x0 + i, y0 + j, O_WALLW);
+        }
+        setO(cx, y0 + H - 1, O_DOOR);
+        if (type == SR_CABIN) { setO(x0 + 1, y0 + 1, O_BED); setO(x0 + W - 2, y0 + 1, O_TABLE); setO(x0 + W - 3, y0 + 1, O_CHAIR); placeChest(x0 + 1, y0 + H - 2, SR_CABIN); setO(cx, y0 + H + 1, O_CAMPFIRE); }
+        else { setO(x0 + 1, y0 + 1, O_CAULDRON); placeChest(x0 + W - 2, y0 + 1, SR_SWAMPHUT); setO(x0 + W - 2, y0 + H - 2, O_TORCH); }
+    } else if (type == SR_RUINS) {
+        for (int j = 0; j < H; j++) for (int i = 0; i < W; i++) {
+            int edge = i == 0 || j == 0 || i == W - 1 || j == H - 1;
+            if (edge && frand() > 0.38f) setO(x0 + i, y0 + j, O_WALLS);
+            else if (!edge && frand() < 0.12f) setO(x0 + i, y0 + j, O_ROCK);
+            else if (!edge) setG(x0 + i, y0 + j, G_STONE);
+        }
+        placeChest(cx, y0 + H / 2, SR_RUINS); setO(cx + 1, y0 + H / 2, O_BONES);
+    } else if (type == SR_TEMPLE) {
+        for (int j = 0; j < H; j++) for (int i = 0; i < W; i++) {
+            int edge = i == 0 || j == 0 || i == W - 1 || j == H - 1;
+            setG(x0 + i, y0 + j, G_STONE);
+            if (edge && !(j == H - 1 && abs(x0 + i - cx) <= 0)) setO(x0 + i, y0 + j, (i + j) % 3 ? O_BRICKW : O_WALLS);
+        }
+        for (int i = -1; i <= 1; i++) setO(cx + i, y0 + H - 3, O_SPIKES);
+        setO(x0 + 1, y0 + 1, O_LAMP); setO(x0 + W - 2, y0 + 1, O_LAMP);
+        placeChest(cx - 1, y0 + 2, SR_TEMPLE); placeChest(cx + 1, y0 + 2, SR_TEMPLE); setO(cx, y0 + 2, O_BONES);
+    } else if (type == SR_MINE) {
+        for (int j = 0; j < H; j++) for (int i = 0; i < W; i++) setG(x0 + i, y0 + j, G_STONE);
+        setO(x0, y0, O_FENCE); setO(x0 + W - 1, y0, O_FENCE); setO(x0, y0 + H - 1, O_FENCE); setO(x0 + W - 1, y0 + H - 1, O_FENCE);
+        setO(x0 + 1, y0 + 1, O_TORCH); setO(x0 + W - 2, y0 + H - 2, O_TORCH);
+        placeChest(cx, y0 + 1, SR_MINE); setO(cx, y0 + 3, O_WORKBENCH);
+        for (int k = 0; k < 6; k++) { int ox = x0 - 1 + irand(0, W + 1), oy = y0 - 1 + irand(0, H + 1); if (inW(ox, oy) && !S.obj[oy][ox]) setO(ox, oy, frand() < 0.5f ? O_IRON : O_COAL); }
+    } else if (type == SR_CAMP) {
+        setO(cx, y0 + 2, O_CAMPFIRE); setO(x0, y0, O_BED); setO(x0 + W - 1, y0, O_BED);
+        placeChest(x0 + W - 1, y0 + H - 1, SR_CAMP);
+        for (int i = 0; i < W; i++) if (frand() < 0.5f) setO(x0 + i, y0 + H, O_FENCE);
+        setO(x0, y0 + H - 1, O_TORCH);
+    }
+}
+
+static int mapExists(void) {
+    for (int i = 0; i < 36; i++) if (S.inv[i].item == I_MAP) return 1;
+    for (int c = 0; c < MAXCHEST; c++) if (S.chest[c].used) for (int i = 0; i < 18; i++) if (S.chest[c].s[i].item == I_MAP) return 1;
+    for (int g = 0; g < MAXGRAVE; g++) if (S.graves[g].used) for (int i = 0; i < 40; i++) if (S.graves[g].s[i].item == I_MAP) return 1;
+    return 0;
+}
+static void placeMap(void) {
+    if (mapExists()) return;
+    int cand[MAXCHEST], n = 0, temples = 0;
+    for (int c = 0; c < MAXCHEST; c++) if (S.chest[c].used && !S.chest[c].looted) {
+        int x = S.chest[c].x, y = S.chest[c].y, temple = 0;
+        if (hypotf(x - S.spawnX, y - S.spawnY) < 40) continue;
+        for (int k = 0; k < S.nst; k++) if (S.st[k].type == SR_TEMPLE && abs(S.st[k].x - x) < 8 && abs(S.st[k].y - y) < 8) temple = 1;
+        if (temple && !temples) { n = 0; temples = 1; }
+        if (temple || !temples) cand[n++] = c;
+    }
+    if (!n) for (int c = 0; c < MAXCHEST; c++) if (S.chest[c].used) cand[n++] = c;
+    if (!n) return;
+    int c = cand[rnd() % n];
+    for (int i = 0; i < 18; i++) if (!S.chest[c].s[i].item) { S.chest[c].s[i].item = I_MAP; S.chest[c].s[i].cnt = 1; return; }
+    S.chest[c].s[17].item = I_MAP; S.chest[c].s[17].cnt = 1;
+}
+static int isExplored(int x, int y) { return inW(x, y) && (S.explored[y][x >> 3] >> (x & 7) & 1); }
+static void exploreAround(float px_, float py_, int r) {
+    int cx = (int)px_, cy = (int)py_;
+    for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i++) if (i * i + j * j <= r * r && inW(cx + i, cy + j)) S.explored[cy + j][(cx + i) >> 3] |= 1 << ((cx + i) & 7);
+}
+static int graveAt(int x, int y) { for (int i = 0; i < MAXGRAVE; i++) if (S.graves[i].used && S.graves[i].x == x && S.graves[i].y == y) return i; return -1; }
+static int graveNew(int x, int y, const char *owner) {
+    int best = -1;
+    for (int i = 0; i < MAXGRAVE; i++) if (!S.graves[i].used) { best = i; break; }
+    if (best < 0) { best = 0; if (S.obj[S.graves[0].y][S.graves[0].x] == O_GRAVE) S.obj[S.graves[0].y][S.graves[0].x] = O_NONE; }
+    memset(&S.graves[best], 0, sizeof(Grave)); S.graves[best].used = 1; S.graves[best].x = x; S.graves[best].y = y;
+    snprintf(S.graves[best].owner, 16, "%s", owner);
+    return best;
+}
+/* find a free walkable tile near (x,y) for a grave */
+static int freeTileNear(int x, int y, int *ox, int *oy) {
+    for (int r = 0; r < 8; r++) for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i++) {
+        int tx = x + i, ty = y + j;
+        if (inW(tx, ty) && walkGround(S.ground[ty][tx]) && (S.obj[ty][tx] == O_NONE || isSoftPlant(S.obj[ty][tx]))) { *ox = tx; *oy = ty; return 1; }
+    }
+    return 0;
+}
+
+static void genExtras(uint32_t seed);
+static void genWorld(uint32_t seed) {
+    memset(S.chest, 0, sizeof S.chest); S.nst = 0;
+    for (int y = 0; y < SURF; y++) for (int x = 0; x < WW; x++) {
+        float dx = (x - WW / 2) / (float)(WW / 2), dy = (y - SURF / 2) / (float)(SURF / 2);
+        float dist = sqrtf(dx * dx + dy * dy);
+        float e = fbm(x / 56.f, y / 56.f, seed) + 0.27f - dist * dist * 0.62f;
+        float lake = fbm(x / 14.f, y / 14.f, seed + 99);
+        float m = fbm(x / 30.f, y / 30.f, seed + 55);
+        float tn = fbm(x / 95.f, y / 95.f, seed + 11) + (y - SURF / 2) / (float)SURF * 0.22f;
+        float myc = fbm(x / 34.f, y / 34.f, seed + 333);
+        float r = (hash2(x, y, seed + 3) & 0xffff) / 65535.f;
+        float r2 = (hash2(x, y, seed + 4) & 0xffff) / 65535.f;
+        uint8_t g, o = O_NONE;
+        int swampy = tn >= 0.47f && tn <= 0.64f && m > 0.63f;
+        if (e < 0.22f) g = G_DEEP;
+        else if (e < 0.29f) g = G_WATER;
+        else if (e < 0.325f) g = tn > 0.64f && m < 0.44f ? G_DESERT : G_SAND;
+        else if (e > 0.68f) g = G_STONE;
+        else if (lake > (swampy ? 0.64f : 0.75f) && e < 0.58f) g = G_WATER;
+        else if (!swampy && lake > 0.72f && e < 0.58f) g = tn < 0.38f ? G_SNOW : G_SAND;
+        else if (tn < 0.36f) g = G_SNOW;
+        else if (tn > 0.64f) g = m > 0.56f ? G_JUNGLE : m > 0.44f ? G_SAVANNA : G_DESERT;
+        else if (swampy) g = G_SWAMP;
+        else g = m > 0.55f ? G_FOREST : G_GRASS;
+        if ((g == G_GRASS || g == G_FOREST) && myc > 0.76f) g = G_MYCEL;
+        S.ground[y][x] = g;
+        switch (g) {
+        case G_GRASS:
+            if (r < 0.02f) o = O_TREE; else if (r < 0.035f) o = O_BIRCH; else if (r < 0.105f) o = O_GRASS; else if (r < 0.12f) o = O_BUSH;
+            else if (r < 0.14f) o = O_FLOWER; else if (r < 0.15f) o = O_FLOWER2; else if (r < 0.154f) o = O_SUNFLOWER; else if (r < 0.162f) o = O_ROCK;
+            else if (r < 0.165f) o = O_MUSHROOM; else if (r < 0.1675f) o = O_PUMPKIN; else if (r < 0.1715f) o = O_WILDCARROT; else if (r < 0.1755f) o = O_WILDPOTATO; break;
+        case G_FOREST:
+            if (r < 0.42f) o = r2 < 0.14f ? O_PINE : r2 < 0.28f ? O_BIRCH : O_TREE; else if (r < 0.44f) o = O_MUSHROOM; else if (r < 0.465f) o = O_BUSH;
+            else if (r < 0.515f) o = O_GRASS; else if (r < 0.52f) o = O_ROCK; else if (r < 0.523f) o = O_WILDPOTATO; break;
+        case G_SNOW:
+            if (r < 0.22f) o = O_PINE; else if (r < 0.25f) o = O_ROCK; else if (r < 0.265f) o = O_ICE; else if (r < 0.27f) o = O_BUSH; else if (r < 0.275f) o = O_COAL; break;
+        case G_DESERT:
+            if (r < 0.03f) o = O_CACTUS; else if (r < 0.045f) o = O_DEADBUSH; else if (r < 0.057f) o = O_ROCK; else if (r < 0.061f) o = O_BONES; else if (r < 0.064f) o = O_GOLD; break;
+        case G_STONE:
+            if (r < 0.07f) o = O_ROCK; else if (r < 0.088f) o = O_COAL; else if (r < 0.10f) o = O_IRON;
+            else if (r < 0.105f && e > 0.72f) o = O_GOLD; else if (r < 0.108f && e > 0.76f) o = O_DIAMOND; else if (r < 0.111f && e > 0.73f) o = O_EMERALD;
+            else if (r < 0.125f) o = O_PINE; else if (r < 0.135f) o = O_GRASS; break;
+        case G_SAND:
+            if (r < 0.01f) o = O_ROCK; else if (r < 0.025f) o = O_SHELL; else if (r < 0.055f && tn > 0.55f) o = O_PALM; break;
+        case G_SWAMP:
+            if (r < 0.10f) o = O_WILLOW; else if (r < 0.15f) o = O_REEDS; else if (r < 0.17f) o = O_MUSHROOM; else if (r < 0.23f) o = O_GRASS; else if (r < 0.236f) o = O_SHROOMG; break;
+        case G_JUNGLE:
+            if (r < 0.30f) o = O_JUNGLETREE; else if (r < 0.38f) o = O_BAMBOO; else if (r < 0.41f) o = O_BUSH; else if (r < 0.47f) o = O_GRASS;
+            else if (r < 0.49f) o = O_FLOWER; else if (r < 0.497f) o = r2 < 0.35f ? O_EMERALD : O_ROCK; else if (r < 0.5f) o = O_PUMPKIN; break;
+        case G_SAVANNA:
+            if (r < 0.025f) o = O_ACACIA; else if (r < 0.125f) o = O_GRASS; else if (r < 0.135f) o = O_DEADBUSH; else if (r < 0.14f) o = O_ROCK; else if (r < 0.143f) o = O_WILDCARROT; break;
+        case G_MYCEL:
+            if (r < 0.12f) o = O_BIGSHROOM; else if (r < 0.18f) o = O_SHROOMG; else if (r < 0.22f) o = O_MUSHROOM; break;
+        }
+        S.obj[y][x] = o; S.ohp[y][x] = 0;
+    }
+    /* lilies on swamp water, reeds along swamp shores */
+    for (int y = 1; y < SURF - 1; y++) for (int x = 1; x < WW - 1; x++) {
+        int nearSwamp = S.ground[y - 1][x] == G_SWAMP || S.ground[y + 1][x] == G_SWAMP || S.ground[y][x - 1] == G_SWAMP || S.ground[y][x + 1] == G_SWAMP;
+        uint32_t h = hash2(x, y, seed + 17) & 0xff;
+        if (S.ground[y][x] == G_WATER && nearSwamp && h < 60) S.obj[y][x] = O_LILY;
+        else if (S.ground[y][x] == G_WATER && h < 6) S.obj[y][x] = O_LILY;
+    }
+    /* guarantee diamonds and emeralds in mountains */
+    int dcount = 0, ecount = 0;
+    for (int y = 0; y < SURF; y++) for (int x = 0; x < WW; x++) { if (S.obj[y][x] == O_DIAMOND) dcount++; if (S.obj[y][x] == O_EMERALD) ecount++; }
+    for (int k = 0, tries = 0; (dcount < 14 || ecount < 20) && tries < 80000; tries++) {
+        int x = (int)(hash2(tries, 7, seed) % WW), y = (int)(hash2(tries, 9, seed) % SURF);
+        if (S.ground[y][x] == G_STONE && S.obj[y][x] == O_ROCK) { if (dcount < 14) { S.obj[y][x] = O_DIAMOND; dcount++; } else { S.obj[y][x] = O_EMERALD; ecount++; } k++; }
+    }
+    /* spawn point */
+    int bx = WW / 2, by = SURF / 2;
+    for (int rad = 0; rad < 150; rad++) {
+        int found = 0;
+        for (int j = -rad; j <= rad && !found; j++) for (int i = -rad; i <= rad && !found; i++) {
+            int x = WW / 2 + i, y = SURF / 2 + j;
+            if (inW(x, y) && S.ground[y][x] == G_GRASS) { bx = x; by = y; found = 1; }
+        }
+        if (found) break;
+    }
+    /* structures */
+    for (int tries = 0; tries < 6000 && S.nst < 40; tries++) {
+        int x = 10 + (int)(hash2(tries, 1, seed + 50) % (WW - 20)), y = 10 + (int)(hash2(tries, 2, seed + 50) % (SURF - 30));
+        int g = S.ground[y][x];
+        if (!walkGround(g) || g == G_SAND) continue;
+        if (abs(x - bx) + abs(y - by) < 30) continue;
+        int ok = 1;
+        for (int k = 0; k < S.nst && ok; k++) if (abs(S.st[k].x - x) + abs(S.st[k].y - y) < 34) ok = 0;
+        for (int j = -2; j <= 11 && ok; j++) for (int i = -2; i <= 11 && ok; i++) if (!inW(x + i, y + j) || !walkGround(S.ground[y + j][x + i])) ok = 0;
+        if (!ok) continue;
+        int t = structTypeAt(g, (hash2(tries, 3, seed) & 0xffff) / 65535.f);
+        if (t < 0) continue;
+        buildStruct(t, x, y);
+        memset(&S.st[S.nst], 0, sizeof(Struct)); S.st[S.nst].x = x + 3; S.st[S.nst].y = y + 3; S.st[S.nst].type = t; S.st[S.nst].found = 0; S.nst++;
+    }
+    for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) if (inW(bx + i, by + j)) {
+        if (!walkGround(S.ground[by + j][bx + i])) S.ground[by + j][bx + i] = G_GRASS;
+        S.obj[by + j][bx + i] = O_NONE;
+    }
+    for (int k = 0; k < 6; k++) {
+        int x = bx + (int)(hash2(k, 1, seed) % 9) - 4, y = by + (int)(hash2(k, 2, seed) % 9) - 4;
+        if (inW(x, y) && abs(x - bx) + abs(y - by) > 2 && S.ground[y][x] == G_GRASS && !S.obj[y][x]) S.obj[y][x] = k < 4 ? O_TREE : k == 4 ? O_BUSH : O_GRASS;
+    }
+    S.px = bx + 0.5f; S.py = by + 0.5f;
+    S.spawnX = S.px; S.spawnY = S.py;
+    memset(S.explored, 0, sizeof S.explored); memset(S.graves, 0, sizeof S.graves); S.hasBed = 0;
+    genExtras(seed);
+    placeMap();
+}
+
+static uint32_t TEXICE[4][256];
+static int seasonOf(int day);
+static void genTextures(void) {
+    const uint32_t base[G_COUNT] = {0x5aa83c, 0x3f8a34, 0xe2d08c, 0xe8c070, 0xe8eef4, 0x7c7468, 0x3a86d0, 0x2a5fa8, 0x7a5232, 0xa8743c,
+                                    0x4e5a2c, 0x1f6a28, 0xb4a650, 0x7a5a96, 0xa83040, 0x3c3644, 0xe05010, 0x2e4a34, 0x9a8a6a, 0x4a4656};
+    int season = seasonOf(S.day);
+    for (int t = 0; t < G_COUNT; t++) for (int v = 0; v < 4; v++) for (int i = 0; i < 256; i++) {
+        uint32_t h = hash2(i, v * 31 + t * 7, 1234);
+        uint32_t c = base[t]; int n = h & 15, x = i & 15, y = i >> 4;
+        switch (t) {
+        case G_GRASS: if (n < 2) c = 0x4c9634; else if (n == 3) c = 0x68b848; else if (n == 4 && (h >> 8) % 3 == 0) c = 0x7cc456; break;
+        case G_FOREST: if (n < 3) c = 0x33782c; else if (n == 3) c = 0x4a9a3e; else if (n == 4 && (h >> 8) % 4 == 0) c = 0x6a4a2a; break;
+        case G_SAND: if (n < 2) c = 0xd4c07a; else if (n == 2) c = 0xeedc9e; break;
+        case G_DESERT: if (n < 2) c = 0xd8ac5c; else if (n == 2) c = 0xf4d088; else if (n == 3 && (h >> 9) % 3 == 0) c = 0xc89a50; break;
+        case G_SNOW: if (n < 2) c = 0xd4dee8; else if (n == 2) c = 0xffffff; break;
+        case G_STONE: if (n < 3) c = 0x6a645a; else if (n == 3) c = 0x908878; else if (n == 4) c = 0x5a544c; break;
+        case G_WATER: case G_DEEP: {
+            float w = sinf((x + v * 4) * 0.8f + y * 0.35f) + sinf(y * 0.9f - v * 1.5f);
+            if (w > 1.5f) c = t == G_WATER ? 0x6aaee8 : 0x3a74c0;
+            else if (w < -1.4f) c = t == G_WATER ? 0x3278c0 : 0x22508e;
+            break; }
+        case G_FARM: c = (y % 4 == 0) ? 0x5a3a22 : (y % 4 == 1 ? 0x8a6040 : 0x7a5232); if (n == 0) c = 0x6a4428; break;
+        case G_FLOOR: c = (y % 5 == 0) ? 0x6a4422 : ((x + (y / 5) * 7) % 16 == 0 ? 0x6a4422 : (n < 2 ? 0x9a6834 : 0xa8743c)); break;
+        case G_SWAMP: if (n < 3) c = 0x3e4a22; else if (n == 3) c = 0x5e6a34; else if (n == 4) c = 0x4a3e26; else if (n == 5 && (h >> 8) % 3 == 0) c = 0x3a5a4a; break;
+        case G_JUNGLE: if (n < 3) c = 0x18581f; else if (n == 3) c = 0x2e8a36; else if (n == 4) c = 0x124a1a; else if (n == 5 && (h >> 8) % 3 == 0) c = 0x3a9a3a; break;
+        case G_SAVANNA: if (n < 3) c = 0xa09440; else if (n == 3) c = 0xc8b860; else if (n == 4 && (h >> 8) % 3 == 0) c = 0x8a9a3a; break;
+        case G_MYCEL: if (n < 3) c = 0x6a4a86; else if (n == 3) c = 0x9a70b8; else if (n == 4 && (h >> 8) % 3 == 0) c = 0xc890d8; break;
+        case G_CARPET: { int bx2 = x == 0 || x == 15 || y == 0 || y == 15, inner = x == 2 || x == 13 || y == 2 || y == 13;
+            c = bx2 ? 0x7a2030 : inner ? 0xe8c050 : ((x + y) % 6 == 0 ? 0xc04050 : 0xa83040); break; }
+        case G_CAVE: if (n < 3) c = 0x332e3a; else if (n == 3) c = 0x4a4454; else if (n == 4 && (h >> 8) % 3 == 0) c = 0x2a2630; break;
+        case G_CAVEMOSS: if (n < 4) c = 0x2a4030; else if (n == 4) c = 0x3e6a48; else if (n == 5) c = 0x5a8a50; break;
+        case G_DUNGEON: { int row = y >> 2, bx2 = (x + (row & 1) * 4) & 7;
+            c = (y & 3) == 0 || bx2 == 0 ? 0x2a2834 : (n < 3 ? 0x423e4e : n == 3 ? 0x56506a : 0x4a4656);
+            if (n == 5 && (h >> 8) % 4 == 0) c = 0x3a5a3a; break; }
+        case G_PATH: if (n < 4) c = 0x8a7a5c; else if (n == 4) c = 0xb0a080; else if (n == 5) c = 0x7a6a4c; break;
+        case G_LAVA: {
+            float q = sinf((x + v * 3) * 0.7f + y * 0.4f) + sinf(y * 0.8f - v * 1.3f + x * 0.2f);
+            c = q > 1.2f ? 0xffd040 : q > 0.3f ? 0xff8a20 : q > -0.8f ? 0xe05010 : 0xa02a08; break; }
+        }
+        if (season == 3 && (t == G_GRASS || t == G_FOREST || t == G_SAVANNA || t == G_SWAMP || t == G_MYCEL)) c = (h >> 5) % 5 == 0 ? mixc(c, 0xffffff, 120) : mixc(c, 0xf0f6ff, 200);
+        else if (season == 2 && (t == G_GRASS || t == G_SAVANNA)) c = mixc(c, 0xc0a040, 70);
+        else if (season == 2 && t == G_FOREST) c = mixc(c, 0xa06a2a, 80);
+        else if (season == 1 && t == G_GRASS) c = mixc(c, 0xa0c040, 30);
+        TEX[t][v][i] = c;
+    }
+    for (int v = 0; v < 4; v++) for (int i = 0; i < 256; i++) {
+        uint32_t h = hash2(i, v * 17, 999); int x = i & 15, y = i >> 4;
+        uint32_t c = (h & 15) < 3 ? 0xb8d8f0 : 0xcce4f6;
+        if (((x + y * 2 + v * 5) % 13) == 0) c = 0x90b8d8;
+        if ((h & 63) == 1) c = 0xffffff;
+        TEXICE[v][i] = c;
+    }
+}
+
+/* ---------------- inventory ---------------- */
+static int lastSlot = -1;
+static int addItemDur(int item, int n, int dur) {
+    lastSlot = -1;
+    if (!item || n <= 0) return 0;
+    int st = IT[item].stack;
+    for (int pass = 0; pass < 2 && n > 0; pass++) for (int i = 0; i < NINV && n > 0; i++) {
+        Slot *s = &S.inv[i];
+        if (pass == 0 && st > 1 && s->item == item && s->cnt < st) {
+            int k = st - s->cnt; if (k > n) k = n; s->cnt += k; n -= k; if (lastSlot < 0) lastSlot = i;
+        } else if (pass == 1 && !s->item) {
+            int k = st; if (k > n) k = n;
+            s->item = item; s->cnt = k; s->dur = dur ? dur : maxDur(item); s->ench = 0; s->lvl = 0; n -= k; if (lastSlot < 0) lastSlot = i;
+        }
+    }
+    return n;
+}
+static int addItem(int item, int n) { return addItemDur(item, n, 0); }
+static int countItem(int item) { int n = 0; for (int i = 0; i < NINV; i++) if (S.inv[i].item == item) n += S.inv[i].cnt; return n; }
+static void removeItem(int item, int n) {
+    for (int i = NINV - 1; i >= 0 && n > 0; i--) if (S.inv[i].item == item) {
+        int k = S.inv[i].cnt < n ? S.inv[i].cnt : n; S.inv[i].cnt -= k; n -= k;
+        if (!S.inv[i].cnt) { S.inv[i].item = 0; S.inv[i].dur = 0; }
+    }
+}
+static Slot *selSlot(void) { return &S.inv[S.sel]; }
+static void useOne(Slot *s) { if (s->cnt) s->cnt--; if (!s->cnt) { s->item = 0; s->dur = 0; } }
+
+static void sortInventory(void) {
+    /* sort bag (9..35) by item id, merging stacks; hotbar untouched */
+    Slot tmp[NINV]; int n = 0;
+    for (int i = 9; i < NINV; i++) if (S.inv[i].item) tmp[n++] = S.inv[i];
+    for (int i = 9; i < NINV; i++) memset(&S.inv[i], 0, sizeof(Slot));
+    for (int a = 0; a < n; a++) for (int b = a + 1; b < n; b++) if (tmp[b].item < tmp[a].item) { Slot t = tmp[a]; tmp[a] = tmp[b]; tmp[b] = t; }
+    int o = 9;
+    for (int a = 0; a < n; a++) {
+        Slot s = tmp[a];
+        if (o > 9 && S.inv[o - 1].item == s.item && IT[s.item].stack > 1 && S.inv[o - 1].cnt < IT[s.item].stack) {
+            int k = IT[s.item].stack - S.inv[o - 1].cnt; if (k > s.cnt) k = s.cnt; S.inv[o - 1].cnt += k; s.cnt -= k;
+        }
+        if (s.cnt && o < NINV) S.inv[o++] = s;
+    }
+}
+
+/* ---------------- chests ---------------- */
+static int chestAt(int x, int y) { for (int i = 0; i < MAXCHEST; i++) if (S.chest[i].used && S.chest[i].x == x && S.chest[i].y == y) return i; return -1; }
+static int chestNew(int x, int y) {
+    for (int i = 0; i < MAXCHEST; i++) if (!S.chest[i].used) { memset(&S.chest[i], 0, sizeof(Chest)); S.chest[i].used = 1; S.chest[i].x = x; S.chest[i].y = y; return i; }
+    return -1;
+}
+static void chestBreak(int x, int y) {
+    int c = chestAt(x, y); if (c < 0) return;
+    for (int i = 0; i < 18; i++) if (S.chest[c].s[i].item) addItemDur(S.chest[c].s[i].item, S.chest[c].s[i].cnt, S.chest[c].s[i].dur);
+    S.chest[c].used = 0;
+}
+
+#include "v6world.c"
+
+/* ---------------- save/load ---------------- */
+static void saveGame(void) {
+    if (netMode == NM_CLIENT) { saveProfile(); return; }
+    FILE *f = fopen(curSave, "wb"); if (!f) { setMsg("Nie udało się zapisać gry!"); return; }
+    S.magic = MAGIC; fwrite(&S, sizeof S, 1, f); fclose(f); hasSave = 1;
+}
+static int loadGame(void) {
+    FILE *f = fopen(curSave, "rb"); if (!f) return 0;
+    State *tmp = malloc(sizeof(State)); if (!tmp) { fclose(f); return 0; }
+    size_t n = fread(tmp, sizeof *tmp, 1, f); fclose(f);
+    int ok = n == 1 && tmp->magic == MAGIC;
+    if (ok) memcpy(&S, tmp, sizeof S);
+    else if (tmp->magic == MAGIC) {
+        /* older 5.x layout: fewer crafted[] entries and no v9 fields */
+        f = fopen(curSave, "rb"); fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
+        /* old layout: [..st] st[64] [nst..stat] crafted[N] (pad to 4) [spawnX..reserved] */
+        size_t pre = offsetof(State, st), stOld = sizeof(Struct) * MAXSTRUCT_OLD, mid = offsetof(State, crafted) - offsetof(State, nst);
+        size_t head = pre + stOld + mid, tail = offsetof(State, tornX) - offsetof(State, spawnX);
+        static const int OLDN[2] = {146, 156};
+        uint8_t *buf = malloc(sz > 0 ? sz : 1);
+        if (buf && fread(buf, 1, sz, f) == (size_t)sz) for (int k = 0; k < 2 && !ok; k++) {
+            size_t off = (head + OLDN[k] + 3) & ~(size_t)3;
+            if ((long)(off + tail) != sz) continue;
+            memset(&S, 0, sizeof S); memcpy(&S, buf, pre); memcpy(S.st, buf + pre, stOld); memcpy(&S.nst, buf + pre + stOld, mid);
+            memcpy(S.crafted, buf + head, OLDN[k]); memcpy(&S.spawnX, buf + off, tail);
+            ok = 1;
+        }
+        free(buf); fclose(f);
+    }
+    else if (tmp->magic == MAGIC_V5 || tmp->magic == MAGIC_V4) {
+        /* upgrade an older save (game 3.x / 4.x): convert field by field, then add caves, villages and islands */
+        f = fopen(curSave, "rb"); fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
+        StateV5 *old = calloc(1, sizeof(StateV5));
+        int v4 = tmp->magic == MAGIC_V4;
+        long want = v4 ? (long)offsetof(StateV5, spawnX) : (long)sizeof(StateV5);
+        if (old && sz == want && fread(old, 1, sz, f) == (size_t)sz) {
+            char bak[64]; snprintf(bak, sizeof bak, "%s.v%d.bak", curSave, v4 ? 4 : 5);
+            FILE *b = fopen(bak, "wb"); if (b) { fwrite(old, 1, sz, b); fclose(b); }
+            convertV5(old, v4); ok = 1;
+            setMsgC("Świat zaktualizowany do wersji 5.1: dodano jaskinie, wioski i wyspy!", 0x90ff90);
+        }
+        free(old); fclose(f);
+    }
+    free(tmp);
+    if (ok) {
+        if (!S.worldName[0]) snprintf(S.worldName, sizeof S.worldName, "Mój świat");
+        if (!S.v9done) { genV9(S.rng ^ 0x9E3779B9u); setMsgC("Świat zaktualizowany do 5.3: lochy, drzewa owocowe, statki piratów i wraki!", 0x90ff90); }
+        if (!S.stoneThinned) {   /* 5.1: mountains had far too many rocks */
+            for (int y = 0; y < SURF; y++) for (int x = 0; x < WW; x++) if (S.ground[y][x] == G_STONE && S.obj[y][x] == O_ROCK && (hash2(x, y, 4711) & 3) != 0) S.obj[y][x] = O_NONE;
+            S.stoneThinned = 1;
+        }
+    }
+    return ok;
+}
+static void slotPath(int k, char *out, int n) { if (k == 0) snprintf(out, n, "%s", SAVEFILE); else snprintf(out, n, "minesurvival_save_%d.dat", k + 1); }
+static void checkSave(void) {
+    hasSave = 0; time_t best = 0;
+    for (int k = 0; k < MAXSLOT; k++) {
+        char p[80]; slotPath(k, p, sizeof p);
+        FILE *f = fopen(p, "rb"); if (!f) continue;
+        uint32_t m = 0; int ok = fread(&m, 4, 1, f) == 1 && (m == MAGIC || m == MAGIC_V5 || m == MAGIC_V4); fclose(f);
+        if (!ok) continue;
+        struct stat st; time_t t = stat(p, &st) == 0 ? st.st_mtime : 0;
+        if (!hasSave || t > best) { best = t; snprintf(curSave, sizeof curSave, "%s", p); }
+        hasSave = 1;
+    }
+}
+

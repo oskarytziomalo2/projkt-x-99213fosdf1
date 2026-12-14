@@ -1,0 +1,57 @@
+/* v6 forward declarations (included after net_decl.h) */
+static float maxHp(void);
+static void gainXP(int n, float x, float y);
+static void gainXPQuiet(int n);
+static int enchType(const Slot *s);
+static int enchLvl(const Slot *s);
+static int enchOf(const Slot *s, int e);
+static int slotMaxDur(const Slot *s);
+static float armorDefS(const Slot *s);
+static int bossTick(Mob *m, float dt, int npid, float npx, float npy, float dist, float *mx, float *my, float *sp);
+static void enemyShot(float x, float y, float tx, float ty, float speed, float dmg, int kind);
+static void onMobKilled(Mob *m);
+static void netGiveXP(int pid, int xp, int flags);
+static void netGiveSlot(int pid, const Slot *s, float x, float y);
+static int seasonOf(int day);
+static int iceNow = 0, canSwimNow = 0;
+static int netAttacker = 255;
+static float levelFlash = 0;
+static void openInventory(int tab);
+static int skinShirt = 0, skinHair = 0, skinSkin = 0;
+static const uint32_t SHIRTC[10] = {0x3a6ec8, 0xd04040, 0x40b040, 0xe0b020, 0x9050d0, 0xf08030, 0x30c0c0, 0xe0e0e0, 0x383838, 0xe070b0};
+static const uint32_t HAIRC[8] = {0x4a2a14, 0x1a1410, 0xe0c060, 0xc05020, 0xa0a0a0, 0x6a3a8a, 0x3a6ec8, 0xe8e8e8};
+static const uint32_t SKINC[4] = {0xf0c090, 0xe0a070, 0xb07040, 0x7a4a28};
+enum { PJ_ARROW, PJ_ICE, PJ_WEB, PJ_FIRE, PJ_POISON, PJ_FIREARROW };
+static int projEff(int kind) { return kind == PJ_ICE || kind == PJ_WEB ? 2 : kind == PJ_FIRE || kind == PJ_FIREARROW ? 4 : kind == PJ_POISON ? 1 : 0; }
+static int luckRoll(void);
+static void armorReact(Mob *m, int pid, float dmg);
+static void villageKeeper(float dt);
+static void raidTick(float dt);
+static int isWaterG(int g);
+static void netToHostOrAll(WBuf *b, int reliable);
+static void netBroadcast(WBuf *b, int reliable, int except);
+static int remotePlayerAt(float wx, float wy, float reach);
+static void pvpAttack(int p, float dmg);
+static void wb_slot(WBuf *b, const Slot *s) { wb_u8(b, s->item); wb_u8(b, s->cnt); wb_u16(b, s->dur); wb_u8(b, s->ench); wb_u8(b, s->lvl); }
+static void rb_slot(RBuf *r, Slot *s) { s->item = rb_u8(r); s->cnt = rb_u8(r); s->dur = rb_u16(r); s->ench = rb_u8(r); s->lvl = rb_u8(r); if (s->item >= I_COUNT) s->item = 0; }
+static int skinPrev = 0;
+static void drawInvTabs(Input *in);
+static void drawSkillsTab(Input *in);
+static void drawAchTab(Input *in);
+static void drawEnchantTab(Input *in);
+static void drawSmithTab(Input *in);
+static int drawVillageTrade(Input *in);
+static void drawSkinMenu(Input *in);
+static void netSendPInfoSkin(void);
+static void netSendPInfo(void);
+static void drawChar(int id, int sx, int sy, int s, int flip, int shirt, int hair, int skinI, int flash, uint32_t flashc);
+static void drawMount(int x, int y, int horse, int face, int seed, int frame);
+static char newWorldName[32] = "";
+static void drawWorldList(Input *in);
+static void drawNewWorld(Input *in);
+static void drawCreativeTab(Input *in);
+static void drawMPBrowser(Input *in);
+static void drawAddServer(Input *in);
+static void scanWorlds(void);
+static int worldSel = -1;
+static void drawHostSettings(Input *in);

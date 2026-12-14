@@ -1,0 +1,97 @@
+DEEPWILD - AKTUALIZACJA 5.3
+===================================
+
+Stare swiaty dzialaja - przy pierwszym wczytaniu gra sama dodaje do nich
+lochy, drzewa owocowe, statki piratow, wraki i morskie groty.
+WAZNE: serwer (DeepwildServer.exe) i gra musza byc w wersji 5.3,
+inaczej nie da sie polaczyc. Podmien oba pliki u siebie i u znajomych.
+
+-------------------------------------------------
+GRAFIKA (menu glowne albo Esc -> "Grafika: ...")
+-------------------------------------------------
+  Niskie   - najszybsze, swiatlo w duzych kratkach, bez efektow
+  Srednie  - wyglad jak w wersji 5.2
+  Wysokie  - cienie od slonca (zmieniaja sie w ciagu dnia), cienie chmur,
+             gladkie i kolorowe swiatlo, iskry na wodzie, lepsze kolory
+             o zachodzie i w nocy, krople deszczu
+  Ultra    - to co Wysokie + poswiata (bloom) od pochodni, lawy i ognia
+             oraz falujaca trawa
+  Jesli gra sie tnie, wybierz Srednie albo Niskie.
+
+-------------------------------------------------
+LOCHY Z PULAPKAMI (w jaskiniach, 3 na swiat)
+-------------------------------------------------
+  - Labirynt z kamiennej cegly. Uwazaj na kolce w podlodze (wysuwaja sie
+    co chwile) i na strzelajace pulapki w scianach.
+  - W lochu sa 3 dzwignie (PPM). Gdy przestawisz wszystkie, otwiera sie
+    krata skarbca.
+  - W skarbcu czeka Straznik Lochu (mini-boss) i 2 skrzynie ze skarbami.
+  - Jest tez ukryty pokoj - szukaj peknietego muru i rozbij go kilofem.
+  - Urny mozna rozbijac - czasem jest w nich zloto albo szmaragdy.
+
+-------------------------------------------------
+ZWIERZAKI I HODOWLA
+-------------------------------------------------
+  - Karm dwa takie same zwierzeta (PPM jedzeniem), a pojawi sie mlode:
+      krowa, owca, wielblad - pszenica | swinia - marchew, ziemniak, jablko
+      kura - nasiona lub pszenica     | krolik - marchew
+      kon - pszenica lub jablko       | kot (oswojony) - ryba
+  - Mlode rosnie ok. 4 minuty (karmienie przyspiesza).
+    Nakarmione zwierzeta juz nie znikaja, gdy odejdziesz daleko.
+  - Kot: oswoisz go ryba. Chodzi za toba i czasem przynosi prezenty.
+  - Papuga: oswoisz ja nasionami. Ostrzega, gdy w poblizu jest potwor.
+  - PPM pusta reka na swoim zwierzaku = "siad" / "chodz".
+
+-------------------------------------------------
+DRZEWA OWOCOWE I SZKLARNIA
+-------------------------------------------------
+  - Jablonie, wisnie i winorosle rosna w swiecie. Gdy owoce dojrzeja
+    (widac je na drzewie), zbierz je PPM.
+  - Siekiera scina drzewo i czasem daje sadzonke albo pestki - posadz je.
+  - Zima owoce i zboze prawie nie rosna. Postaw Piecyk szklarniowy
+    (stol: 4 zelaza, 6 wegla, 2 szkla) - w promieniu 5 kratek wszystko
+    rosnie normalnie takze zima.
+
+-------------------------------------------------
+WEDKARSTWO 2.0
+-------------------------------------------------
+  - Nowe ryby: losos, zlota rybka, rozdymka (trujaca!) i Legendarna ryba
+    (tylko Gwiezdna wedka, najlatwiej w nocy).
+  - Skrzynie z dna - PPM, zeby otworzyc (zloto, szmaragdy, mapa skarbow).
+  - Wedki: zwykla, Zelazna (szybsza), Gwiezdna (najszybsza).
+  - Robaki (plecak) jako przyneta - ryby biora szybciej. Robaki robisz
+    z wlokna i surowego miesa.
+  - Akwarium (stol: 6 szkla, 2 drewna): PPM ryba wpuszcza ja do srodka,
+    PPM pusta reka wyjmuje. Do 4 ryb.
+
+-------------------------------------------------
+GOTOWANIE 2.0 (Kuchenka: 6 zelaza, 6 kamienia, 2 wegla)
+-------------------------------------------------
+  Stan przy kuchence i otworz crafting (albo PPM na kuchence):
+    Zupa rybna      - Cieplo + Regeneracja
+    Pizza           - Sila (90 s)
+    Szarlotka       - Regeneracja (60 s)
+    Ciasto wisniowe - Blogoslawienstwo (2 min)
+    Salatka owocowa - Szybkosc (2 min)
+    Sok winogronowy - Nocne widzenie (2 min)
+    Sushi           - Szybkosc + Regeneracja
+
+-------------------------------------------------
+POGODA I KATASTROFY
+-------------------------------------------------
+  - Burza piaskowa na pustyni (szybciej chce sie pic, wolniej idziesz).
+  - Zamiec w tajdze (robi sie bardzo zimno - szukaj ognia).
+  - Tornada podczas burzy - wciagaja, rania i niszcza rosliny. Uciekaj!
+  - Meteoryty spadaja w nocy. Wykop Meteoryt diamentowym kilofem ->
+    Gwiezdny metal -> Gwiezdny miecz (34 obrazen, swieci) i Gwiezdna wedka.
+
+-------------------------------------------------
+STATKI I MORZE
+-------------------------------------------------
+  - Statek (stol: 40 drewna, 8 welny, 6 zelaza, 8 nici) - po wodzie
+    plywasz duzo szybciej niz lodka.
+  - Na glebokim morzu sa statki piratow (piraci strzelaja!) ze skrzynia.
+  - Przy brzegach leza zatopione wraki ze skarbami.
+  - Na niektorych wyspach jest wejscie do morskiej groty pod ziemia.
+  - Mapa skarbow: PPM -> na duzej mapie (M) pojawia sie czerwony X.
+    Idz tam i kop lopata (PPM). Na ziemi tez zobaczysz czerwony X.

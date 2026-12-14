@@ -1,0 +1,12 @@
+DEEPWILD - STATUS NA DISCORDZIE ("Gra w Deepwild")
+==================================================
+
+Dziala automatycznie - nic nie musisz ustawiac.
+Wystarczy:
+ 1. Miec wlaczonego Discorda zainstalowanego na komputerze
+    (nie w przegladarce).
+ 2. W Discordzie: Ustawienia -> Prywatnosc aktywnosci ->
+    "Udostepniaj swoja aktywnosc" = wlaczone.
+ 3. Wlaczyc gre. Status pojawi sie po kilku sekundach.
+
+Na dole menu glownego i w pauzie gra pisze, czy Discord dziala.

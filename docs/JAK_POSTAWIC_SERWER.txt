@@ -1,0 +1,50 @@
+DEEPWILD - JAK POSTAWIC WLASNY SERWER (dziala 24/7, nawet gdy nikt nie gra)
+=================================================================================
+
+1. URUCHOMIENIE SERWERA
+   - Kliknij dwa razy DeepwildServer.exe.
+   - Przy pierwszym uruchomieniu serwer zapyta o ustawienia (nazwa, tryb, PvP,
+     znaczniki na mapie itd.). Enter = wartosc domyslna.
+   - Windows moze zapytac o zapore - kliknij "Zezwol na dostep".
+   - Serwer dziala, dopoki okno jest otwarte. Swiat zapisuje sie co 2 minuty
+     i przy zamknieciu okna (plik serwer_swiat.dat - rob czasem kopie).
+
+2. TY GRASZ NA TYM SAMYM KOMPUTERZE
+   - Uruchom normalnie Deepwild.exe -> Multiplayer.
+   - Na gorze listy jest SERWER PUBLIC #1 z napisem ON/OFF -> Dolacz.
+     (Na komputerze z serwerem gra laczy sie lokalnie, wiec nie trzeba nic przekierowywac.)
+
+3. ZNAJOMI W TEJ SAMEJ SIECI (ten sam router / Wi-Fi)
+   - Okno serwera pokazuje adres "Siec domowa (LAN)", np. 192.168.1.15.
+   - Znajomy: Multiplayer -> + Dodaj serwer -> wpisuje ten adres.
+
+4. ZNAJOMI PRZEZ INTERNET
+   - W ustawieniach routera przekieruj port 27015 TCP na swoj komputer
+     (szukaj w routerze: "Przekierowanie portow" / "Port forwarding" / "NAT").
+   - Serwer sam sprawdza twoje adresy i zapisuje je ZASZYFROWANE do pliku
+     serwer_publiczny.txt (IP nie da sie odczytac z pliku, a gra go nigdzie nie pokazuje). Daj znajomym gre RAZEM z tym plikiem (w folderze gry)
+     - wtedy u nich SERWER PUBLIC #1 tez pokaze ON i beda mogli dolaczyc jednym kliknieciem.
+   - Jesli twoj adres IP sie zmieni (u wielu dostawcow zmienia sie co jakis czas),
+     wyslij znajomym nowy plik serwer_publiczny.txt.
+   - Jesli przekierowanie nie dziala, dostawca internetu moze miec CGNAT -
+     wtedy zostaje Steam albo Radmin VPN.
+
+5. USTAWIENIA (plik serwer_ustawienia.txt - otworz Notatnikiem, potem zrestartuj serwer)
+   nazwa=SERWER PUBLIC #1
+   powitanie=Witaj na serwerze!      (wiadomosc dla graczy po wejsciu)
+   maks_graczy=8                     (2-8)
+   tryb=przetrwanie                  (albo kreatywny)
+   trudnosc=normalny                 (latwy / normalny / trudny)
+   pvp=false                         (true = gracze moga sie atakowac)
+   znaczniki_na_mapie=true           (gracze widoczni na mapie i minimapie)
+   gracze_daleko=true                (strzalki do graczy, ktorzy sa daleko)
+   zachowaj_ekwipunek=false          (true = po smierci bez grobu, rzeczy zostaja)
+   potwory=true                      (false = bez potworow)
+   port=27015
+
+6. KOMENDY W OKNIE SERWERA (wpisz i Enter)
+   pomoc, gracze, zapisz, stop, pvp on, pvp off, potwory on, potwory off,
+   say <tekst>, kick <numer gracza>, dzien, noc
+
+Uwaga: nie uruchamiaj jednoczesnie serwera i "Hostuj swoj swiat" w grze na tym samym
+komputerze - oba uzywaja portu 27015.

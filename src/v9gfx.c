@@ -1,0 +1,375 @@
+/* ================= v9 graphics: quality levels, shadows, smooth light, bloom, grading, weather ================= */
+static void sprF(int id, int x, int y, float sc, int flip, int flash, uint32_t fc) {
+    const uint8_t *d = SPRDATA + SPROFF[id]; int w = SPRW[id], h = SPRH[id];
+    int W = (int)(w * sc + 0.5f), H = (int)(h * sc + 0.5f);
+    for (int j = 0; j < H; j++) for (int i = 0; i < W; i++) {
+        int si = (int)(i / sc), sj = (int)(j / sc); if (si >= w) si = w - 1; if (sj >= h) sj = h - 1;
+        uint8_t v = d[sj * w + (flip ? w - 1 - si : si)]; if (!v) continue;
+        uint32_t c = SPAL[v]; if (flash) c = mixc(c, fc, flash);
+        px(x + i, y + j, c);
+    }
+}
+static const char *PETN[16] = {"Mruczek", "Filemon", "Puszek", "Kicia", "Rudy", "Gacek", "Tygrys", "Łatka", "Kapitan", "Kiwi", "Rio", "Ara", "Bąbel", "Figa", "Mela", "Śnieżek"};
+
+/* ---------------- object hooks ---------------- */
+static int v9ObjSprite(int o, int tx, int ty, int id) {
+    if (isFruitTree(o)) {
+        int icx = (int)floorf(camx), icy = (int)floorf(camy), sx = tx * TS - icx, sy = ty * TS - icy, h = S.ohp[ty][tx];
+        if (h < 0) { sprEx(SPR_SAPLING, sx, sy + 16 - SPRH[SPR_SAPLING], 1, 0, 0, 0, 0, 0); return -1; }
+        int ripe = h >= FRUIT_RIPE;
+        int sid = o == O_APPLETREE ? (ripe ? SPR_APPLETREE_F : SPR_APPLETREE) : o == O_CHERRYTREE ? (ripe ? SPR_CHERRYTREE_F : SPR_CHERRYTREE) : (ripe ? SPR_GRAPEVINE_F : SPR_GRAPEVINE);
+        if (o != O_GRAPEVINE) ellipseA(sx + 8, sy + 13, 6, 2, 0, 80);
+        float sw = sinf(gtime * 1.3f + tx * 0.7f + ty * 0.3f);
+        swayOff = sw > 0.55f && gfxLevel > 0 && o != O_GRAPEVINE ? 1 : 0; swayRows = 8;
+        int ta = 0; uint32_t tc = 0; int ssn = seasonOf(S.day);
+        if (ssn == 3 && !nearGreenhouse(tx, ty)) { ta = 90; tc = 0xf0f4ff; } else if (ssn == 2 && !ripe) { ta = 50; tc = 0xd88a30; }
+        sprEx(sid, sx, sy + 16 - SPRH[sid], 1, hash2(tx, ty, 2) & 1, 0, 0, ta, tc);
+        swayOff = 0; swayRows = 0;
+        if (ripe && gfxLevel >= 2 && ((int)(gtime * 2 + tx * 3 + ty) % 7) == 0) px(sx + 4 + (int)(hash2(tx, ty, (int)gtime) % 8), sy + 4, 0xffffff);
+        return -1;
+    }
+    if (o == O_LEVER) return S.ohp[ty][tx] ? SPR_LEVER1 : SPR_LEVER0;
+    if (o == O_SPIKETRAP) return spikeActive(tx, ty) ? SPR_SPIKETRAP : -1;
+    return id;
+}
+static void v9ObjFx(int o, int sx, int sy, int tx, int ty) {
+    switch (o) {
+    case O_SPIKETRAP:
+        if (!spikeActive(tx, ty)) { for (int k = 0; k < 4; k++) { int x = sx + 3 + (k & 1) * 8, y = sy + 4 + (k >> 1) * 7; rect(x, y, 2, 2, 0x1a1820); px(x, y, 0x5a5468); } }
+        else if (((int)(gtime * 8)) & 1) px(sx + 7, sy + 3, 0xffffff);
+        break;
+    case O_AQUARIUM: {
+        int v = (uint16_t)S.ohp[ty][tx];
+        static const uint32_t FC[6] = {0, 0x8aa0b8, 0xf08a5a, 0xffc020, 0xe8d070, 0x60e8ff};
+        for (int n = 0; n < 4; n++) {
+            int code = (v >> (n * 3)) & 7; if (!code || code > 5) break;
+            float t = gtime * (0.6f + n * 0.17f) + n * 1.7f + tx;
+            int fx = sx + 4 + (int)((sinf(t) * 0.5f + 0.5f) * 7), fy = sy + 6 + n * 2 + (int)(sinf(t * 1.7f) * 1);
+            int dir = cosf(t) > 0 ? 1 : -1;
+            px(fx, fy, FC[code]); px(fx - dir, fy, FC[code]); px(fx - 2 * dir, fy, mixc(FC[code], 0, 60)); px(fx + dir, fy, 0x101010);
+            if (code == 5) px(fx, fy - 1, 0xffffff);
+        }
+        if (((int)(gtime * 2 + tx)) % 3 == 0) px(sx + 5 + (int)(hash2(tx, ty, (int)(gtime * 2)) % 6), sy + 4 + (int)(fmodf(gtime * 6, 6)), 0xe0f8ff);
+        break; }
+    case O_STOVE: drawFlame(sx + 5, sy + 10, 6, 3, tx * 7 + ty); if (((int)(gtime * 3 + tx)) % 4 == 0) px(sx + 6 + (int)(hash2(tx, ty, (int)(gtime * 3)) % 4), sy + 1 - (int)(fmodf(gtime * 9, 4)), 0xd0d0d0); break;
+    case O_GREENHOUSE: drawFlame(sx + 6, sy + 8, 4, 4, tx * 7 + ty); break;
+    case O_METEOR: { float p = sinf(gtime * 3 + tx) * 0.5f + 0.5f; for (int k = 0; k < 5; k++) { uint32_t h = hash2(tx * 9 + k, ty, 77); px(sx + 3 + (int)(h % 10), sy + 6 + (int)((h >> 8) % 8), mixc(0x40c8e8, 0xffffff, (int)(p * 200))); } break; }
+    case O_WRECK: rectA(sx, sy + 8, 16, 8, 0x2a6ab0, 110); if (((int)(gtime * 2 + tx)) % 5 == 0) px(sx + (int)(hash2(tx, ty, (int)gtime) % 14) + 1, sy + 7, 0xe0f0ff); break;
+    case O_URN: break;
+    }
+}
+
+/* ---------------- mobs ---------------- */
+static void v9DrawBaby(Mob *m, int icx, int icy) {
+    const MobInfo *I = &MI[m->type]; float sc = 0.6f * I->scale;
+    int frame = ((int)m->anim) & 1, id = frame ? I->spr2 : I->spr;
+    if (m->type == M_SHEEP && m->tame) id = frame ? SPR_SHEEPSHORN2 : SPR_SHEEPSHORN;
+    int w = (int)(SPRW[id] * sc), h = (int)(SPRH[id] * sc);
+    int sx = (int)(m->x * TS) - icx - w / 2, sy = (int)(m->y * TS) - icy - h + 2;
+    ellipseA(sx + w / 2, sy + h - 2, 3, 1, 0, 80);
+    sprF(id, sx, sy, sc, I->side ? m->face : 0, m->hurt > 0 ? 200 : 0, 0xffffff);
+    v9MobTag(m, sx, sy, w);
+}
+static void v9MobTag(Mob *m, int sx, int sy, int w) {
+    if (!(m->flags & MF_PET) || hypotf(m->x - S.px, m->y - S.py) > 8) return;
+    const char *nm = PETN[(m->seed + (m->type == M_PARROT ? 8 : 0)) & 15];
+    textC(nm, sx + w / 2, sy - 10, 1, 0xffd0e0);
+}
+
+/* ---------------- sun shadows / clouds / grass / water ---------------- */
+static uint8_t SHM[SH * SW];
+static float sunPhase(void) { return clampf((S.time + 0.03f) / 0.66f, 0, 1); }      /* 0 dawn .. 1 dusk */
+static float dayStrength(void) { float t = S.time; if (t > 0.97f || t < 0.6f) return 1; if (t < 0.7f) return 1 - (t - 0.6f) / 0.1f; if (t > 0.92f) return (t - 0.92f) / 0.05f; return 0; }
+static void shadowSprite(int id, int sx, int baseY, int s, int flip, float shX, float shY) {
+    const uint8_t *d = SPRDATA + SPROFF[id]; int w = SPRW[id], h = SPRH[id];
+    for (int j = 0; j < h * s; j++) {
+        int hgt = h * s - 1 - j;
+        int oy = baseY - 1 - hgt + (int)(hgt * (1 + shY));   /* flattened & pushed up */
+        int ox = (int)(hgt * shX);
+        if (oy < 0 || oy >= SH) continue;
+        for (int i = 0; i < w * s; i++) {
+            int si = i / s, sj = j / s; if (!d[sj * w + (flip ? w - 1 - si : si)]) continue;
+            int x = sx + i + ox; if ((unsigned)x < SW) SHM[oy * SW + x] = 1;
+        }
+    }
+}
+static int castsShadow(int o) { return isTree(o) || isFruitTree(o) || isOreRock(o) || OB[o].wall || o == O_BUSH || o == O_BUSHE || o == O_CACTUS || o == O_BIGSHROOM || o == O_BAMBOO || o == O_PUMPKIN || (OB[o].solid && o != O_ICE) || o == O_TORCH || o == O_FENCE; }
+static float cloudN(float x, float y) {
+    int ix = (int)floorf(x), iy = (int)floorf(y); float fx = x - ix, fy = y - iy;
+    fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+    float a = (hash2(ix, iy, 911) & 255) / 255.f, b = (hash2(ix + 1, iy, 911) & 255) / 255.f, c = (hash2(ix, iy + 1, 911) & 255) / 255.f, e = (hash2(ix + 1, iy + 1, 911) & 255) / 255.f;
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + e) * fx * fy;
+}
+static void gfxAfterGround(int icx, int icy, int tx0, int ty0, int tx1, int ty1) {
+    int surface = S.py < SURF;
+    /* treasure X painted on the ground */
+    if (S.hasTreasure && surface) {
+        int sx = S.treasureX * TS - icx, sy = S.treasureY * TS - icy;
+        if (sx > -16 && sy > -16 && sx < SW && sy < SH) for (int k = 2; k < 14; k++) { rect(sx + k, sy + k, 2, 2, 0xb01818); rect(sx + 15 - k, sy + k, 2, 2, 0xb01818); }
+    }
+    if (gfxLevel < 2) return;
+    /* water sparkles + shore depth */
+    if (surface && dayStrength() > 0.2f && !iceNow) {
+        for (int ty = ty0; ty <= ty1; ty++) for (int tx = tx0; tx <= tx1; tx++) {
+            if (!inW(tx, ty)) continue; int g = S.ground[ty][tx]; if (g != G_WATER && g != G_DEEP) continue;
+            int sx = tx * TS - icx, sy = ty * TS - icy;
+            for (int k = 0; k < 2; k++) {
+                uint32_t h = hash2(tx * 3 + k, ty, 4242); float ph = sinf(gtime * (1.5f + (h & 7) * 0.2f) + (h >> 8));
+                if (ph > 0.85f) { int x = sx + (int)(h % 14) + 1, y = sy + (int)((h >> 4) % 14) + 1; px(x, y, 0xffffff); if (ph > 0.95f) { px(x - 1, y, 0xd8f0ff); px(x + 1, y, 0xd8f0ff); } }
+            }
+        }
+    }
+    /* Ultra: animated grass blades */
+    if (gfxLevel >= 3 && surface) {
+        float wind = sinf(gtime * 1.7f) * 0.6f + (S.rain ? 0.6f : 0);
+        int snowS = seasonOf(S.day) == 3;
+        for (int ty = ty0; ty <= ty1; ty++) for (int tx = tx0; tx <= tx1; tx++) {
+            if (!inW(tx, ty) || S.obj[ty][tx]) continue; int g = S.ground[ty][tx];
+            if (g != G_GRASS && g != G_FOREST && g != G_SAVANNA && g != G_JUNGLE && g != G_SWAMP) continue;
+            int sx = tx * TS - icx, sy = ty * TS - icy;
+            for (int k = 0; k < 4; k++) {
+                uint32_t h = hash2(tx * 5 + k, ty * 3, 31337);
+                int bx = sx + (int)(h % 15), by = sy + 4 + (int)((h >> 5) % 12), hgt = 2 + (int)((h >> 10) & 1) + (g == G_SAVANNA || g == G_JUNGLE);
+                uint32_t base = TEX[g][0][((by - sy) & 15) * 16 + ((bx - sx) & 15)];
+                uint32_t c = snowS ? 0xe8f0f8 : mixc(base, (h >> 12) & 1 ? 0xb8f080 : 0x1a3a10, 60);
+                float sway = sinf(gtime * 2.3f + (tx + ty) * 0.4f + k) * 0.5f + wind;
+                for (int y = 0; y < hgt; y++) px(bx + (int)(sway * y / hgt + 0.5f), by - y, y == hgt - 1 ? mixc(c, 0xffffff, 40) : c);
+            }
+        }
+    }
+    /* sun shadows + cloud shadows (surface, daytime) */
+    float ds = dayStrength();
+    if (!surface || ds < 0.05f) return;
+    float a = sunPhase() * 2 - 1, shX = 0.45f + a * 0.55f, shY = 0.26f + 0.14f * fabsf(a);   /* shadow falls down-right, longer at dawn/dusk */
+    memset(SHM, 0, sizeof SHM);
+    for (int ty = ty0; ty <= ty1 + 2; ty++) for (int tx = tx0 - 2; tx <= tx1 + 2; tx++) {
+        if (!inW(tx, ty)) continue; int o = S.obj[ty][tx]; if (!o || !castsShadow(o)) continue;
+        int id = OB[o].spr;
+        if (isFruitTree(o)) { if (S.ohp[ty][tx] < 0) continue; id = o == O_APPLETREE ? SPR_APPLETREE : o == O_CHERRYTREE ? SPR_CHERRYTREE : SPR_GRAPEVINE; }
+        if (isCrop(o)) continue;
+        shadowSprite(id, tx * TS - icx, ty * TS - icy + 16, 1, hash2(tx, ty, 2) & 1, shX, shY);
+    }
+    for (int i = 0; i < MAXMOB; i++) {
+        Mob *m = &S.mob[i]; if (!m->type || m->type == M_BAT || m->type == M_DRAGON || (m->flags & MF_BABY)) continue;
+        if (fabsf(m->x - S.px) > 24 || fabsf(m->y - S.py) > 14) continue;
+        int s = MI[m->type].scale, id = MI[m->type].spr, w = SPRW[id] * s;
+        shadowSprite(id, (int)(m->x * TS) - icx - w / 2, (int)(m->y * TS) - icy + 3 * s, s, MI[m->type].side ? m->face : 0, shX, shY);
+    }
+    if (!hideP()) shadowSprite(SPR_P_DOWN, (int)(S.px * TS) - icx - 8, (int)(S.py * TS) - icy + 3, 1, 0, shX, shY);
+    int sa = (int)(95 * ds * (S.rain ? 0.4f : 1));
+    float cdx = gtime * 0.9f, cdy = gtime * 0.35f;
+    int clouds = !S.rain;
+    for (int y = 0; y < SH; y += 2) for (int x = 0; x < SW; x += 2) {
+        int dark = 0;
+        if (clouds) { float n = cloudN((x + icx) / 180.f + cdx * 0.05f, (y + icy) / 150.f + cdy * 0.05f); if (n > 0.62f) dark = (int)((n - 0.62f) * 110 * ds); if (dark > 24) dark = 24; }
+        for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
+            int idx = (y + j) * SW + x + i; if (y + j >= SH) continue;
+            int d = dark + (SHM[idx] ? sa : 0); if (!d) continue;
+            uint32_t c = FB[idx]; int k = 256 - d;
+            FB[idx] = ((((c >> 16) & 255) * k >> 8) << 16) | ((((c >> 8) & 255) * k >> 8) << 8) | ((c & 255) * (k + 6 > 256 ? 256 : k + 6) >> 8);
+        }
+    }
+}
+
+/* ---------------- tornado & meteor ---------------- */
+static void gfxAfterWorld(int icx, int icy) {
+    if (S.tornT > 0 && S.py < SURF) {
+        int cx = (int)(S.tornX * TS) - icx, cy = (int)(S.tornY * TS) - icy;
+        if (cx > -80 && cx < SW + 80 && cy > -40 && cy < SH + 120) {
+            ellipseA(cx, cy, 26, 9, 0x3a3020, 120);
+            for (int k = 0; k < 40; k++) {
+                float t = k / 40.f; int y = cy - (int)(t * 115); int r = 3 + (int)(t * t * 30);
+                int wob = (int)(sinf(gtime * 4 + k * 0.35f) * (2 + t * 8));
+                uint32_t c = mixc(0x4a4650, 0x9a96a0, (int)(t * 160));
+                ellipseA(cx + wob, y, r, 2 + r / 5, c, 150 + (int)(t * 60));
+                int sx = (int)(sinf(gtime * 9 - k * 0.6f) * r);   /* rotating streaks */
+                rect(cx + wob + sx - 1, y - 1, 3, 2, mixc(c, 0xffffff, 60));
+            }
+            for (int k = 0; k < 40; k++) {
+                float a = gtime * 7 + k * 0.7f, t = (k % 13) / 13.f; int r = 8 + (int)(t * 28);
+                rect(cx + (int)(cosf(a) * r), cy - (int)(t * 100) + (int)(sinf(a) * r * 0.25f), 2, 2, k % 3 ? 0x5a4a30 : 0x3a7a2a);
+            }
+        }
+    }
+    if (meteorFxT > 0 && S.py < SURF) {
+        float f = 1 - meteorFxT / 6; if (f < 0) f = 0;
+        int tx = (int)(meteorX * TS) - icx, ty = (int)(meteorY * TS) - icy;
+        int r = 4 + (int)(f * 22); ellipseA(tx, ty, r, r / 2, 0, 40 + (int)(f * 90));
+        float e = f * (2 - f) * 0.3f + f * 0.7f;
+        int mx = tx + (int)((1 - e) * 90), my = ty - (int)((1 - e) * 200);
+        for (int k = 14; k > 0; k--) { int x = mx + k * 4, y = my - k * 9; ellipseA(x, y, 2 + k / 3, 2 + k / 3, k > 8 ? 0x803010 : 0xff8020, 160 - k * 10); }
+        ellipseA(mx, my, 7, 7, 0xffd060, 220); ellipseA(mx, my, 4, 4, 0xffffff, 255);
+    }
+}
+
+/* ---------------- lighting ---------------- */
+typedef struct { float x, y, r, cr, cg, cb; } LV9;
+static int gatherLights(LV9 *ls, int max, int cave) {
+    int n = 0, icx = (int)camx, icy = (int)camy;
+    int hi = selSlot()->item; int hot = hi == I_TORCH || hi == I_LANTERN;
+    float pr = hi == I_LANTERN ? 8.0f : hi == I_TORCH ? 6.0f : cave ? 1.6f : 2.4f;
+    if (!hideP()) {
+        if (hi == I_STARSWORD) ls[n++] = (LV9){S.px * TS - icx, (S.py - 0.3f) * TS - icy, 4.5f * TS, 0.45f, 0.85f, 1.0f};
+        else ls[n++] = (LV9){S.px * TS - icx, (S.py - 0.3f) * TS - icy, pr * TS, hot ? 1.0f : 0.55f, hot ? 0.88f : 0.58f, hot ? 0.65f : 0.7f};
+    }
+    if (netMode != NM_NONE) for (int p = 0; p < MAXP && n < max - 10; p++) if (p != myId && NP[p].active && NP[p].hp > 0 && layerOf(NP[p].y) == layerOf(S.py)) {
+        int h2 = NP[p].held == I_TORCH || NP[p].held == I_LANTERN;
+        ls[n++] = (LV9){NP[p].x * TS - icx, (NP[p].y - 0.3f) * TS - icy, (h2 ? (NP[p].held == I_LANTERN ? 8.0f : 6.0f) : 1.8f) * TS, 1.0f, 0.88f, 0.65f};
+    }
+    int tx0 = icx / TS - 8, ty0 = icy / TS - 8, tx1 = (icx + SW) / TS + 8, ty1 = (icy + SH) / TS + 8;
+    for (int ty = ty0; ty <= ty1; ty++) for (int tx = tx0; tx <= tx1; tx++) if (inW(tx, ty) && n < max - 10) {
+        int o = S.obj[ty][tx];
+        if (S.ground[ty][tx] == G_LAVA && ((tx + ty) & 1) == 0) { float fl = 1 + sinf(gtime * 3 + tx * 0.7f) * 0.06f; ls[n++] = (LV9){(tx + 0.5f) * TS - icx, (ty + 0.5f) * TS - icy, 3.2f * TS * fl, 1.0f, 0.5f, 0.2f}; continue; }
+        if (OB[o].light > 0) {
+            float fl = 1 + sinf(gtime * 9 + tx) * 0.04f + (gfxLevel >= 2 ? sinf(gtime * 23 + ty * 3) * 0.02f : 0);
+            float cr = 1.0f, cg = 0.82f, cb = 0.55f;
+            if (o == O_ALTAR || o == O_BIGSHROOM) { cr = 0.75f; cg = 0.5f; cb = 1.0f; fl = 1; }
+            else if (o == O_SHROOMG) { cr = 0.45f; cg = 0.85f; cb = 1.0f; fl = 1; }
+            else if (o == O_CAULDRON) { cr = 0.5f; cg = 1.0f; cb = 0.5f; }
+            else if (o == O_LAMP) { cr = 1.0f; cg = 0.95f; cb = 0.75f; fl = 1; }
+            else if (o == O_CANDLE) { cr = 1.0f; cg = 0.8f; cb = 0.5f; }
+            else if (o == O_AMETHYST || o == O_ENCHANT) { cr = 0.8f; cg = 0.5f; cb = 1.0f; fl = 1; }
+            else if (o == O_CAVEUP) { cr = 1.0f; cg = 1.0f; cb = 0.9f; fl = 1; }
+            else if (o == O_METEOR) { cr = 0.45f; cg = 0.85f; cb = 1.0f; fl = 1 + sinf(gtime * 3) * 0.08f; }
+            ls[n++] = (LV9){(tx + 0.5f) * TS - icx, (ty + 0.5f) * TS - icy, OB[o].light * TS * fl, cr, cg, cb};
+        }
+    }
+    for (int a = 0; a < 96 && n < max; a++) if (arrows[a].t > 0 && (arrows[a].kind == PJ_FIRE || arrows[a].kind == PJ_FIREARROW)) ls[n++] = (LV9){arrows[a].x * TS - icx, arrows[a].y * TS - icy, 2.6f * TS, 1.0f, 0.55f, 0.2f};
+    for (int i = 0; i < MAXMOB && n < max; i++) if (S.mob[i].type == M_DRAGON) ls[n++] = (LV9){S.mob[i].x * TS - icx, (S.mob[i].y - 2) * TS - icy, 4 * TS, 1.0f, 0.6f, 0.3f};
+    if (meteorFxT > 0 && n < max) { float f = 1 - meteorFxT / 6, e = f * (2 - f) * 0.3f + f * 0.7f; ls[n++] = (LV9){meteorX * TS - icx + (1 - e) * 90, meteorY * TS - icy - (1 - e) * 200, 7 * TS, 1.0f, 0.7f, 0.35f}; }
+    return n;
+}
+static uint16_t LQR[(SH / 2 + 1) * (SW / 2 + 1)], LQG[(SH / 2 + 1) * (SW / 2 + 1)], LQB[(SH / 2 + 1) * (SW / 2 + 1)];
+static void applyLightingV9(void) {
+    float ar, ag, ab; ambient(&ar, &ag, &ab);
+    int cave = S.py >= CAVE0;
+    if (cave) { ar = 0.07f; ag = 0.065f; ab = 0.09f; }
+    if (sleepFade > 0) { float f = sleepFade > 0.8f ? (1.6f - sleepFade) / 0.8f : sleepFade / 0.8f; f = 1 - clampf(f, 0, 1); ar *= f; ag *= f; ab *= f; }
+    if (S.eff[EF_NIGHT] > 0 || S.acc.item == I_ACC_OWL) { float nv = cave ? 0.45f : 0.62f; if (ar < nv) ar = nv; if (ag < nv + 0.08f) ag = nv + 0.08f; if (ab < nv) ab = nv; }
+    if (ar > 0.995f && ag > 0.995f && ab > 0.995f) return;
+    static LV9 ls[200]; int n = gatherLights(ls, 200, cave);
+    int q = gfxLevel == 0 ? 4 : 2, GW = SW / q + 1, GH = SH / q + 1;
+    int hq = gfxLevel >= 2;
+    for (int j = 0; j < GH; j++) for (int i = 0; i < GW; i++) {
+        float x = i * q, y = j * q, r = ar, g = ag, b = ab, sr = 0, sg = 0, sb = 0;
+        for (int k = 0; k < n; k++) {
+            float dx = x - ls[k].x, dy = y - ls[k].y, d2 = dx * dx + dy * dy, rr = ls[k].r;
+            if (d2 >= rr * rr) continue;
+            float v = 1 - sqrtf(d2) / rr;
+            if (hq) { v = v * v * (3 - 2 * v) * 1.25f; sr += v * ls[k].cr; sg += v * ls[k].cg; sb += v * ls[k].cb; }
+            else { v *= 1.7f; if (v > 1) v = 1; float vr = v * ls[k].cr, vg = v * ls[k].cg, vb = v * ls[k].cb; if (vr > r) r = vr; if (vg > g) g = vg; if (vb > b) b = vb; }
+        }
+        if (hq) { if (sr > 1.2f) sr = 1.2f; if (sg > 1.2f) sg = 1.2f; if (sb > 1.2f) sb = 1.2f; r += sr * fmaxf(0, 1.08f - r); g += sg * fmaxf(0, 1.06f - g); b += sb * fmaxf(0, 1.04f - b); }
+        int idx = j * GW + i; LQR[idx] = (uint16_t)(r * 256); LQG[idx] = (uint16_t)(g * 256); LQB[idx] = (uint16_t)(b * 256);
+    }
+    if (!hq) {
+        for (int y = 0; y < SH; y++) for (int x = 0; x < SW; x++) {
+            int idx = (y / q) * GW + x / q; uint32_t c = FB[y * SW + x];
+            int r = (((c >> 16) & 255) * LQR[idx]) >> 8, g = (((c >> 8) & 255) * LQG[idx]) >> 8, bl = ((c & 255) * LQB[idx]) >> 8;
+            if (r > 255) r = 255; if (g > 255) g = 255; if (bl > 255) bl = 255;
+            FB[y * SW + x] = (uint32_t)(r << 16 | g << 8 | bl);
+        }
+        return;
+    }
+    for (int y = 0; y < SH; y++) {
+        int j = y >> 1, fy = (y & 1) ? 128 : 0;   /* half-res grid, bilinear */
+        for (int x = 0; x < SW; x++) {
+            int i = x >> 1, fx = (x & 1) ? 128 : 0, i00 = j * GW + i, i10 = i00 + 1, i01 = i00 + GW, i11 = i01 + 1;
+            int wr0 = LQR[i00] + ((LQR[i10] - LQR[i00]) * fx >> 8), wr1 = LQR[i01] + ((LQR[i11] - LQR[i01]) * fx >> 8);
+            int wg0 = LQG[i00] + ((LQG[i10] - LQG[i00]) * fx >> 8), wg1 = LQG[i01] + ((LQG[i11] - LQG[i01]) * fx >> 8);
+            int wb0 = LQB[i00] + ((LQB[i10] - LQB[i00]) * fx >> 8), wb1 = LQB[i01] + ((LQB[i11] - LQB[i01]) * fx >> 8);
+            int lr = wr0 + ((wr1 - wr0) * fy >> 8), lg = wg0 + ((wg1 - wg0) * fy >> 8), lb = wb0 + ((wb1 - wb0) * fy >> 8);
+            uint32_t c = FB[y * SW + x];
+            int r = (((c >> 16) & 255) * lr) >> 8, g = (((c >> 8) & 255) * lg) >> 8, bl = ((c & 255) * lb) >> 8;
+            if (r > 255) r = 255; if (g > 255) g = 255; if (bl > 255) bl = 255;
+            FB[y * SW + x] = (uint32_t)(r << 16 | g << 8 | bl);
+        }
+    }
+}
+
+/* ---------------- post: grading, bloom, vignette ---------------- */
+static uint8_t VIG[SH * SW]; static int vigReady;
+static void colorGrade(void) {
+    float t = S.time; int cave = S.py >= CAVE0;
+    float warm = 0, cool = 0;
+    if (!cave) { if (t > 0.56f && t < 0.72f) warm = 1 - fabsf(t - 0.64f) / 0.08f; if (t > 0.9f) warm = 1 - fabsf(t - 0.955f) / 0.05f; if (t > 0.68f && t < 0.96f) cool = clampf(fminf(t - 0.68f, 0.96f - t) / 0.04f, 0, 1); }
+    warm = clampf(warm, 0, 1); if (cave) cool = 0.4f;
+    uint8_t LR8[256], LG8[256], LB8[256];
+    for (int v = 0; v < 256; v++) {
+        float x = v / 255.f, s = x + (x * x * (3 - 2 * x) - x) * 0.18f; s = s + (sqrtf(x) - x) * 0.10f;   /* gentle S-curve + midtone lift */
+        float r = s * (1 + 0.10f * warm) + 0.02f * warm, g = s * (1 + 0.02f * warm), b = s * (1 - 0.10f * warm);
+        b += cool * 0.05f * (1 - x); r -= cool * 0.02f * (1 - x);
+        LR8[v] = (uint8_t)(clampf(r, 0, 1) * 255); LG8[v] = (uint8_t)(clampf(g, 0, 1) * 255); LB8[v] = (uint8_t)(clampf(b, 0, 1) * 255);
+    }
+    int sat = cave ? 235 : 300;   /* 256 = unchanged */
+    for (int i = 0; i < SW * SH; i++) {
+        uint32_t c = FB[i]; int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255, l = (r * 77 + g * 151 + b * 28) >> 8;
+        r = l + ((r - l) * sat >> 8); g = l + ((g - l) * sat >> 8); b = l + ((b - l) * sat >> 8);
+        r = r < 0 ? 0 : r > 255 ? 255 : r; g = g < 0 ? 0 : g > 255 ? 255 : g; b = b < 0 ? 0 : b > 255 ? 255 : b;
+        FB[i] = (uint32_t)LR8[r] << 16 | (uint32_t)LG8[g] << 8 | LB8[b];
+    }
+}
+static void vignette(void) {
+    if (!vigReady) { vigReady = 1; for (int y = 0; y < SH; y++) for (int x = 0; x < SW; x++) { float dx = (x - SW / 2) / (float)(SW / 2), dy = (y - SH / 2) / (float)(SH / 2), d = dx * dx * 0.8f + dy * dy; float v = 1 - clampf((d - 0.45f) * 0.22f, 0, 0.2f); VIG[y * SW + x] = (uint8_t)(v * 255); } }
+    for (int i = 0; i < SW * SH; i++) { uint32_t c = FB[i]; int k = VIG[i]; if (k >= 254) continue; FB[i] = ((((c >> 16) & 255) * k >> 8) << 16) | ((((c >> 8) & 255) * k >> 8) << 8) | ((c & 255) * k >> 8); }
+}
+#define BW (SW / 4)
+#define BH (SH / 4)
+static void bloom(void) {
+    static uint16_t br[BW * BH], bg[BW * BH], bb[BW * BH], tr[BW * BH], tg[BW * BH], tb[BW * BH];
+    int any = 0;
+    for (int j = 0; j < BH; j++) for (int i = 0; i < BW; i++) {
+        int r = 0, g = 0, b = 0;
+        for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) { uint32_t c = FB[(j * 4 + y) * SW + i * 4 + x]; int cr = (c >> 16) & 255, cg = (c >> 8) & 255, cb = c & 255, l = (cr * 77 + cg * 151 + cb * 28) >> 8;
+            if (l > 195) { int k = l - 195; r += cr * k >> 6; g += cg * k >> 6; b += cb * k >> 6; } }
+        br[j * BW + i] = (uint16_t)(r >> 4); bg[j * BW + i] = (uint16_t)(g >> 4); bb[j * BW + i] = (uint16_t)(b >> 4); any |= r | g | b;
+    }
+    if (!any) return;
+    for (int pass = 0; pass < 2; pass++) {
+        for (int j = 0; j < BH; j++) for (int i = 0; i < BW; i++) { int r = 0, g = 0, b = 0, n = 0; for (int k = -3; k <= 3; k++) { int x = i + k; if (x < 0 || x >= BW) continue; r += br[j * BW + x]; g += bg[j * BW + x]; b += bb[j * BW + x]; n++; } tr[j * BW + i] = (uint16_t)(r / n); tg[j * BW + i] = (uint16_t)(g / n); tb[j * BW + i] = (uint16_t)(b / n); }
+        for (int j = 0; j < BH; j++) for (int i = 0; i < BW; i++) { int r = 0, g = 0, b = 0, n = 0; for (int k = -3; k <= 3; k++) { int y = j + k; if (y < 0 || y >= BH) continue; r += tr[y * BW + i]; g += tg[y * BW + i]; b += tb[y * BW + i]; n++; } br[j * BW + i] = (uint16_t)(r / n); bg[j * BW + i] = (uint16_t)(g / n); bb[j * BW + i] = (uint16_t)(b / n); }
+    }
+    for (int y = 0; y < SH; y++) for (int x = 0; x < SW; x++) {
+        int i = x >> 2, j = y >> 2; if (i >= BW - 1) i = BW - 2; if (j >= BH - 1) j = BH - 2;
+        int fx = (x & 3) * 64, fy = (y & 3) * 64, i00 = j * BW + i;
+        #define BL(A) ((A[i00] * (256 - fx) + A[i00 + 1] * fx) * (256 - fy) + (A[i00 + BW] * (256 - fx) + A[i00 + BW + 1] * fx) * fy) >> 16
+        int r = BL(br), g = BL(bg), b = BL(bb);
+        #undef BL
+        if (!(r | g | b)) continue;
+        uint32_t c = FB[y * SW + x]; int cr = ((c >> 16) & 255) + r / 2, cg = ((c >> 8) & 255) + g / 2, cb = (c & 255) + b / 2;
+        FB[y * SW + x] = (uint32_t)((cr > 255 ? 255 : cr) << 16 | (cg > 255 ? 255 : cg) << 8 | (cb > 255 ? 255 : cb));
+    }
+}
+
+/* ---------------- public wrappers used by the UI ---------------- */
+static void drawWorld(void) { drawWorldBase(); }
+static void applyLighting(void) {
+    if (gfxLevel == 1) applyLightingBase(); else applyLightingV9();
+    if (gfxLevel >= 2) colorGrade();
+    if (gfxLevel >= 3) bloom();
+    if (gfxLevel >= 2) vignette();
+}
+static void drawWeather(void) {
+    int sk = v9StormKind();
+    if (sk == 1) {   /* sandstorm */
+        rectA(0, 0, SW, SH, 0xd8a050, 95);
+        int n = gfxLevel == 0 ? 120 : 320;
+        for (int i = 0; i < n; i++) { uint32_t h = hash2(i, 1, 777); float sp = 300 + (h % 200); int x = (int)(((h % (SW + 100)) + gtime * sp)) % (SW + 100) - 50, y = (int)((h >> 9) % SH + sinf(gtime * 2 + i) * 6);
+            int len = 3 + (int)(h >> 20) % 6; for (int k = 0; k < len; k++) px(x - k, y + k / 4, mixc(0xf0c880, 0xa07030, (int)((h >> 4) & 127))); }
+        if (gfxLevel >= 2) for (int y = 0; y < SH; y += 4) { int off = (int)(gtime * 120 + y * 3) % SW; rectA(off - 60, y, 120, 2, 0xe8c080, 30); }
+        return;
+    }
+    if (sk == 2) {   /* blizzard */
+        rectA(0, 0, SW, SH, 0xe0ecf8, 85);
+        int n = gfxLevel == 0 ? 150 : 380;
+        for (int i = 0; i < n; i++) { uint32_t h = hash2(i, 2, 999); float sp = 120 + (h % 120); int x = (int)(((h % (SW + 100)) + gtime * sp * 1.6f)) % (SW + 100) - 50, y = (int)(((h >> 9) % SH) + gtime * sp) % SH;
+            px(x, y, 0xffffff); if (h & 1) px(x + 1, y, 0xf0f8ff); if ((h & 6) == 6) { px(x, y + 1, 0xe8f0ff); px(x + 1, y + 1, 0xffffff); } }
+        return;
+    }
+    drawWeatherBase();
+    if (gfxLevel >= 2 && S.rain && S.py < SURF && !(biomeAtPlayer() == G_SNOW || seasonOf(S.day) == 3)) {
+        int slot = (int)(gtime * 12);
+        for (int i = 0; i < 40; i++) { uint32_t h = hash2(i, slot, 4321); int x = (int)(h % SW), y = (int)((h >> 10) % SH); float ph = fmodf(gtime * 12, 1);
+            int r = 1 + (int)(ph * 3); for (int k = -r; k <= r; k++) { px(x + k, y - (r - abs(k)) / 2, mixc(FB[y * SW + (x + k >= 0 && x + k < SW ? x + k : x)], 0xc8d8f0, 140)); } }
+    }
+}
