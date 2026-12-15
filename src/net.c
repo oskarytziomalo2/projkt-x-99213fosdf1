@@ -286,13 +286,13 @@ static void netSendMobs(void) {
     int chunks = (n + 59) / 60; if (chunks == 0) chunks = 1;
     for (int c = 0; c < chunks; c++) {
         WBuf b; wb_init(&b, MSG_MOBS);
-        wb_u8(&b, c); wb_u8(&b, c == chunks - 1); wb_f32(&b, S.time); wb_i32(&b, S.day); wb_u8(&b, S.rain | (S.storm << 1) | (lightningT > 0.3f ? 4 : 0) | (S.pvp ? 8 : 0) | (S.raidOn ? 16 : 0) | (S.creative ? 32 : 0));
+        wb_u8(&b, c); wb_u8(&b, c == chunks - 1); wb_f32(&b, S.time); wb_i32(&b, S.day); wb_u8(&b, S.rain | (S.storm << 1) | (lightningT > 0.3f ? 4 : 0) | (S.pvp ? 8 : 0) | (S.raidOn ? 16 : 0) | (S.creative ? 32 : 0)); wb_u8(&b, S.braidOn ? S.braidWave : 0);
         int from = c * 60, to = from + 60 > n ? n : from + 60;
         wb_u8(&b, to - from);
         for (int k = from; k < to; k++) {
             Mob *m = &S.mob[idx[k]];
             wb_u8(&b, idx[k]); wb_u8(&b, m->type); wb_u16(&b, (int)(m->x * 16)); wb_u16(&b, (int)(m->y * 16));
-            wb_u16(&b, (int)clampf(m->hp, 0, 65535)); wb_u8(&b, m->face | (m->tame << 1) | (m->hurt > 0 ? 4 : 0) | (m->burn > 0 ? 8 : 0) | (m->slow > 0 ? 16 : 0) | (m->flags & MF_RAID ? 32 : 0) | (m->flags & MF_BABY ? 64 : 0) | (m->flags & MF_PET ? 128 : 0)); wb_u8(&b, m->seed); wb_u16(&b, (int)clampf(isBoss(m->type) ? m->atk * 100 : m->atk, 0, 65535));
+            wb_u16(&b, (int)clampf(m->hp, 0, 65535)); wb_u8(&b, m->face | (m->tame << 1) | (m->hurt > 0 ? 4 : 0) | (m->burn > 0 ? 8 : 0) | (m->slow > 0 ? 16 : 0) | (m->flags & MF_RAID ? 32 : 0) | (m->flags & MF_BABY ? 64 : 0) | (m->flags & MF_PET ? 128 : 0)); wb_u8(&b, m->seed); wb_u16(&b, (int)clampf(isBoss(m->type) ? m->atk * 100 : m->atk, 0, 65535)); wb_u8(&b, eliteOf(m)); wb_u8(&b, m->pad1);
         }
         netBroadcast(&b, 0, -1);
     }
@@ -385,7 +385,7 @@ static void bossAllDeadCheck(void) {
 static int nearestPlayer(float x, float y, float *ox, float *oy) {
     int best = -1; float bd = 1e9f;
     for (int i = 0; i < MAXP; i++) {
-        if (i == myId) { if ((mode != MODE_PLAY && mode != MODE_INV && mode != MODE_PAUSE && mode != MODE_MAP) || playerDeadT > 0) continue; }
+        if (i == myId) { if ((mode != MODE_PLAY && mode != MODE_INV && mode != MODE_PAUSE && mode != MODE_MAP && mode != MODE_ACH) || playerDeadT > 0) continue; }
         else if (!NP[i].active || netMode != NM_HOST || NP[i].hp <= 0) continue;
         float px_ = i == myId ? S.px : NP[i].x, py_ = i == myId ? S.py : NP[i].y;
         if (layerOf(py_) != layerOf(y)) continue;
@@ -555,10 +555,11 @@ static void netHandle(int from, int kind, int conn, uint64_t sid, const uint8_t 
         int chunk = rb_u8(&r), last = rb_u8(&r); float t = rb_f32(&r); int day = rb_i32(&r), wx = rb_u8(&r);
         if (fabsf(t - S.time) > 0.002f && fabsf(t - S.time) < 0.9f) S.time = t; else if (fabsf(t - S.time) >= 0.9f) S.time = t;
         S.day = day; S.rain = wx & 1; S.storm = (wx >> 1) & 1; if (wx & 4) { lightningT = 0.35f; thunderDelay = 0.6f; } S.pvp = (wx >> 3) & 1; S.raidOn = (wx >> 4) & 1; S.creative = (wx >> 5) & 1;
+        { int bw = rb_u8(&r); S.braidOn = bw != 0; S.braidWave = bw; }
         if (chunk == 0) memset(seen, 0, sizeof seen);
         int cnt = rb_u8(&r);
         for (int k = 0; k < cnt; k++) {
-            int idx = rb_u8(&r), type = rb_u8(&r); float x = rb_u16(&r) / 16.f, y = rb_u16(&r) / 16.f; int hp = rb_u16(&r), fl = rb_u8(&r), seed = rb_u8(&r), atk = rb_u16(&r);
+            int idx = rb_u8(&r), type = rb_u8(&r); float x = rb_u16(&r) / 16.f, y = rb_u16(&r) / 16.f; int hp = rb_u16(&r), fl = rb_u8(&r), seed = rb_u8(&r), atk = rb_u16(&r), el = rb_u8(&r), p1 = rb_u8(&r);
             if (idx >= MAXMOB || type >= M_COUNT) continue;
             Mob *m = &S.mob[idx]; seen[idx] = 1;
             if (m->type != type) { memset(m, 0, sizeof *m); m->type = type; m->x = x; m->y = y; }
@@ -567,6 +568,7 @@ static void netHandle(int from, int kind, int conn, uint64_t sid, const uint8_t 
             if (hp < m->hp && m->hp > 0) m->hurt = 0.2f;
             m->hp = hp; m->face = fl & 1; m->tame = (fl >> 1) & 1; if (fl & 4) m->hurt = 0.15f; m->seed = seed; m->atk = isBoss(type) ? atk / 100.f : atk;
             m->burn = fl & 8 ? 0.5f : 0; m->slow = fl & 16 ? 0.5f : 0; m->flags = (fl & 32 ? MF_RAID : 0) | (fl & 64 ? MF_BABY : 0) | (fl & 128 ? MF_PET : 0);
+            m->pad2 = (uint8_t)el; if (!(m->flags & MF_PET)) m->pad1 = (uint8_t)p1;
             if (isBoss(type) && hp > bossMaxSeen) bossMaxSeen = hp;
         }
         if (last) for (int i = 0; i < MAXMOB; i++) if (!seen[i] && S.mob[i].type) {

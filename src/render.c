@@ -63,7 +63,11 @@ static void drawMob(Mob *m, int icx, int icy) {
     uint32_t tint = 0; int ta = 0;
     if (m->burn > 0) { tint = 0xff6020; ta = 70; } else if (m->slow > 0) { tint = 0x80c0ff; ta = 90; }
     if (m->type == M_HORSE && (m->seed & 1)) { tint = 0x3a2414; ta = 110; }
+    v11EliteDrawUnder(m, sx, sy, w, h);
+    if (eliteOf(m) && !ta) { tint = ELCOL[eliteOf(m)]; ta = 55; }
     sprEx(id, sx, sy, s, flip, 0, 0, m->hurt > 0 ? 200 : ta, m->hurt > 0 ? 0xffffff : tint);
+    v11EliteDrawOver(m, sx, sy, w);
+    if (MI[m->type].kind == K_VILLAGER) v11VillagerDraw(m, sx, sy, w);
     if (m->burn > 0 && ((int)(gtime * 10) & 1)) drawFlame(sx + w / 2 - 2, sy + h / 2, 4, 6, m->seed);
     if (m->flags & MF_RAID) { int hx = sx + w / 2; rect(hx - 1, sy - 8, 3, 3, 0xff3030); }
     if (MI[m->type].kind == K_VILLAGER) {
@@ -77,8 +81,8 @@ static void drawMob(Mob *m, int icx, int icy) {
     if (m->type == M_DOG || m->type == M_GOLEM) { /* ally marker */
         int hx = sx + w / 2; px(hx - 1, sy - 3, 0xff6080); px(hx + 1, sy - 3, 0xff6080); px(hx, sy - 2, 0xff6080); px(hx - 1, sy - 2, 0xff6080); px(hx + 1, sy - 2, 0xff6080);
     }
-    float mh = mobMaxHp(m->type);
-    if (m->hp < mh && !isBoss(m->type) && m->type != M_TRADER) {
+    float mh = mobMaxHpM(m);
+    if (m->hp < mh && !isBoss(m->type) && m->type != M_TRADER && !eliteOf(m)) {
         int bw = 12 * s;
         rect(sx + w / 2 - bw / 2, sy - 5, bw, 3, 0x300000);
         rect(sx + w / 2 - bw / 2 + 1, sy - 4, (int)((bw - 2) * clampf(m->hp / mh, 0, 1)), 1, I->kind == K_ALLY ? 0x50e050 : 0xe03030);
@@ -571,7 +575,8 @@ static void drawHUD(Input *in) {
         break;
     }
     if (!bossSeen) bossMaxSeen = 0;
-    if (S.raidOn && !bossSeen) { int left = 0; for (int i = 0; i < MAXMOB; i++) if (S.mob[i].type && (S.mob[i].flags & MF_RAID)) left++;
+    if (!bossSeen) drawBaseRaidHud();
+    if (S.raidOn && !S.braidOn && !bossSeen) { int left = 0; for (int i = 0; i < MAXMOB; i++) if (S.mob[i].type && (S.mob[i].flags & MF_RAID)) left++;
         panel(SW / 2 - 100, 4, 200, 18, 0x401818); char rb[48]; snprintf(rb, sizeof rb, "NAPAD NA WIOSKĘ - wrogów: %d", left); textC(rb, SW / 2, 8, 1, 0xff9060); }
     if (S.riding) text("F - zsiądź z konia", SW / 2 - 50, SH - 58, 0xe0d0a0);
     /* village dialog */

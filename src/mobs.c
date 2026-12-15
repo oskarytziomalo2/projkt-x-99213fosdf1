@@ -168,7 +168,7 @@ static int isNight(void) { return S.time > 0.68f && S.time < 0.96f; }
 
 static void damagePlayer(float d, float fromx, float fromy) {
     if (S.creative) return;
-    if ((mode != MODE_PLAY && !(netMode != NM_NONE && (mode == MODE_INV || mode == MODE_PAUSE || mode == MODE_MAP))) || sleepFade > 0) return;
+    if ((mode != MODE_PLAY && !(netMode != NM_NONE && (mode == MODE_INV || mode == MODE_PAUSE || mode == MODE_MAP || mode == MODE_ACH))) || sleepFade > 0) return;
     if (S.armor.item) {
         d *= 1 - armorDefS(&S.armor);
         if (S.armor.dur > 0) S.armor.dur--;
@@ -191,7 +191,9 @@ static void killMob(Mob *m) {
         if (n > 0) netGive(netKiller, I->drop[k][0], n, m->x, m->y - 0.3f * k);
     }
     onMobKilled(m);
-    if (MI[m->type].kind == K_VILLAGER && m->home > 0 && m->home <= S.nst) { S.st[m->home - 1].t = 90; if (hypotf(m->x - S.px, m->y - S.py) < 30) setMsgC("Mieszkaniec wioski zginął!", 0xff8060); }
+    if (MI[m->type].kind == K_VILLAGER && isColonist(m)) colonistDied(m);
+    else if (MI[m->type].kind == K_VILLAGER && m->home) { int vk = mobVillage(m); if (vk >= 0) S.st[vk].t = 90; if (hypotf(m->x - S.px, m->y - S.py) < 30) setMsgC("Mieszkaniec wioski zginął!", 0xff8060); }
+    v11EliteKilled(m);
     if (isBoss(m->type)) {
         char b[96]; snprintf(b, sizeof b, "POKONANO: %s! Sprawdź łupy!", I->name);
         setMsgC(b, 0xffe060); shake = 0.8f; sfx_play(SFX_ROAR, 1.0f, 0.7f); sfx_play(SFX_QUEST, 0.9f, 1);
@@ -207,6 +209,7 @@ static void killMob(Mob *m) {
 }
 static void hurtMob(Mob *m, float dmg, float kx, float ky) {
     if (!m->type) return;
+    dmg *= v11EliteTaken(m);
     m->hp -= dmg; m->hurt = 0.2f;
     sfxAt(SFX_HIT, m->x, m->y, 0.8f, (MI[m->type].scale > 1 ? 0.7f : 1.0f) * pv());
     float l = hypotf(kx, ky) + 0.001f, kb = MI[m->type].scale > 1 ? 2.5f : 7;
@@ -366,9 +369,10 @@ static void updateMobs(float dt) {
             float reach = 0.8f * I->scale + (tm && MI[tm->type].scale > 1 ? 0.6f : 0) + (isBoss(m->type) ? 0.7f : 0);
             if (m->type != M_SKELETON && m->type != M_DRAGON && l < reach && m->cd <= 0) {
                 m->cd = isBoss(m->type) ? 1.2f : 1.0f;
-                float dmg = I->dmg * (1 + (I->kind == K_HOSTILE ? (S.day < 14 ? S.day : 14) * 0.04f : 0));
+                float dmg = I->dmg * (1 + (I->kind == K_HOSTILE ? (S.day < 14 ? S.day : 14) * 0.04f : 0)) * v11EliteDmg(m);
                 if (tPlayer) {
                     int eff = (m->type == M_SCORPION || m->type == M_SPIDER || m->type == M_CAVESPIDER || m->type == M_SPIDERQ) ? 1 : (m->type == M_ICEZOMBIE || m->type == M_ICEGOLEM) ? 2 : 0;
+                    eff |= v11EliteEff(m);
                     netDamage(npid, dmg * (I->kind == K_ALLY ? 0 : DIFF_DMG[S.diff]), m->x, m->y, eff);
                     armorReact(m, npid, dmg);
                 }
@@ -381,8 +385,8 @@ static void updateMobs(float dt) {
             float ddx = hx - m->x, ddy = hy - m->y, l = hypotf(ddx, ddy) + 0.0001f;
             if (l > (m->type == M_DOG ? 2.5f : 4)) { mx = ddx / l; my = ddy / l; if (m->type == M_DOG && l > 8) sp *= 1.4f; }
             if (m->type == M_DOG && l > 30) { m->x = S.px + 1; m->y = S.py; }
-        } else if ((m->flags & MF_RAID) && m->home > 0 && m->home <= S.nst) {
-            float ddx = S.st[m->home - 1].x + 0.5f - m->x, ddy = S.st[m->home - 1].y + 0.5f - m->y, l = hypotf(ddx, ddy) + 0.001f;
+        } else if (m->flags & MF_RAID) {   /* raiders march on their target (hx,hy: village centre or the base) */
+            float ddx = m->hx - m->x, ddy = m->hy - m->y, l = hypotf(ddx, ddy) + 0.001f;
             if (l > 2) { mx = ddx / l; my = ddy / l; }
         } else {
             /* idle wander */
@@ -392,6 +396,7 @@ static void updateMobs(float dt) {
         }
         int bossMoved = 0;
         if (isBoss(m->type)) bossMoved = bossTick(m, dt, npid, npx, npy, dist, &mx, &my, &sp);
+        sp *= v11EliteTick(m, dt, hasTarget, tx, ty);
         if (m->slow > 0) sp *= 0.5f;
         if (bossMoved || !m->type) continue;
         float ox = m->x, oy = m->y;
@@ -438,7 +443,7 @@ static void updateMobs(float dt) {
     /* spawning (around a random player in multiplayer) */
     float savePx = S.px, savePy = S.py;
     if (netMode == NM_HOST) { int cand[MAXP], nc = 0; for (int i = 0; i < MAXP; i++) if ((i == 0 && !dedicated) || (i > 0 && NP[i].active)) cand[nc++] = i;
-        if (!nc) { villageKeeper(dt); raidTick(dt); return; }
+        if (!nc) { villageKeeper(dt); raidTick(dt); v11Tick(dt); return; }
         int pk = cand[rnd() % nc]; if (pk != 0) { S.px = NP[pk].x; S.py = NP[pk].y; } }
     int mobsOn = netMode == NM_NONE || netCfg.mobs;
     S.spawnT -= dt; S.animalT -= dt; S.traderT -= dt;
@@ -450,7 +455,7 @@ static void updateMobs(float dt) {
         if (countKind(K_HOSTILE) < hostCap * 7 / 10 + 3 && findSpawn(12, 20, 0, &x, &y)) {
             float r = frand(); int t = r < 0.33f ? M_CAVESPIDER : r < 0.58f ? M_MINER : r < 0.78f ? M_BAT : r < 0.9f ? M_ZOMBIE : M_SLIME;
             for (int k = 0; k < S.nst; k++) if (S.st[k].type == SR_NEST && hypotf(S.st[k].x - x, S.st[k].y - y) < 25 && frand() < 0.7f) t = M_CAVESPIDER;
-            spawnMob(t, x, y);
+            v11MaybeElite(spawnMob(t, x, y));
         }
     }
     if (S.spawnT <= 0) {
@@ -470,7 +475,7 @@ static void updateMobs(float dt) {
                 else if (S.day >= 2 && r < 0.45f) t = M_SKELETON;
                 else if (S.day >= 2 && r < ((g == G_FOREST || g == G_JUNGLE) ? 0.75f : 0.55f)) t = M_SPIDER;
             }
-            if (t) spawnMob(t, x, y);
+            if (t) v11MaybeElite(spawnMob(t, x, y));
         }
     }
     if (S.animalT <= 0 && !caveP) {
@@ -506,5 +511,5 @@ static void updateMobs(float dt) {
     }
     S.px = savePx; S.py = savePy;
     villageKeeper(dt);
-    raidTick(dt);
+    raidTick(dt); v11Tick(dt);
 }

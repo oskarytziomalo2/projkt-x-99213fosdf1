@@ -19,7 +19,7 @@ enum { O_NONE, O_TREE, O_PINE, O_BIRCH, O_ACACIA, O_PALM, O_JUNGLETREE, O_WILLOW
        O_BOOKSHELF, O_SOFA, O_WARDROBE, O_PLANTPOT, O_PAINTING, O_FIREPLACE, O_BARREL, O_CANDLE, O_NIGHTSTAND, O_CLOCK,
        O_DWALL, O_DCRACK, O_LEVER, O_VAULTDOOR, O_SPIKETRAP, O_ARROWTRAP, O_URN, O_APPLETREE, O_CHERRYTREE, O_GRAPEVINE,
        O_GREENHOUSE, O_AQUARIUM, O_STOVE, O_METEOR, O_WRECK, O_MAST,
-       O_CWALL1, O_CWALL2, O_CWALL3, O_CWALL4, O_CWALL5, O_CWALL6, O_ROOF, O_STAIRS, O_SIGN, O_BANNER, O_LAMPPOST, O_BOULDER, O_COUNT };
+       O_CWALL1, O_CWALL2, O_CWALL3, O_CWALL4, O_CWALL5, O_CWALL6, O_ROOF, O_STAIRS, O_SIGN, O_BANNER, O_LAMPPOST, O_BOULDER, O_BELL, O_COUNT };
 
 /* ---------------- items ---------------- */
 enum { I_NONE,
@@ -48,7 +48,7 @@ enum { I_NONE,
        I_SEGG_ZKING, I_SEGG_ICE, I_SEGG_SPIDER, I_SEGG_DRAGON, I_SEGG_WARDEN, I_SEGG_PIRATE, I_SEGG_ZOMBIE,
        I_MANADUST, I_POT_MANA, I_MANACRYSTAL, I_WAND_FIRE, I_WAND_ICE, I_WAND_BOLT, I_STAFF_LIFE, I_STAFF_STAR,
        I_DYE1, I_DYE2, I_DYE3, I_DYE4, I_DYE5, I_DYE6, I_CWALL1, I_CWALL2, I_CWALL3, I_CWALL4, I_CWALL5, I_CWALL6,
-       I_ROOF, I_STAIRS, I_SIGN, I_BANNER, I_LAMPPOST, I_BRIDGE, I_COUNT };
+       I_ROOF, I_STAIRS, I_SIGN, I_BANNER, I_LAMPPOST, I_BRIDGE, I_BELL, I_COUNT };
 
 enum { T_NONE, T_PICK, T_AXE, T_SWORD, T_HOE, T_ROD, T_BOW, T_ARMOR, T_SHOVEL, T_SHEARS, T_SPEAR, T_ACC, T_POTION, T_BUCKET, T_WAND };
 #define PL_FLOOR 100
@@ -283,6 +283,7 @@ static const ItemInfo IT[I_COUNT] = {
     {"Flaga", "Ozdobna flaga.", SPR_BANNER, 20, 0, 0, O_BANNER, 0, 0, 0},
     {"Latarnia", "Wysoka lampa na ulice i ogrody.", SPR_LAMPPOST, 20, 0, 0, O_LAMPPOST, 0, 0, 0},
     {"Most", "Połóż na wodzie - można po nim chodzić.", SPR_I_BRIDGE, 99, 0, 0, 0, 0, 0, 0},
+    {"Dzwon osady", "Postaw w bazie, by założyć własną osadę. Zapraszaj mieszkańców wiosek (Shift + PPM).", SPR_LAMPPOST, 1, 0, 0, O_BELL, 0, 0, 0},
 };
 
 static int isPotion(int it) { return it >= I_POT_HEAL && it <= I_POT_WARM; }
@@ -431,6 +432,7 @@ static const ObjInfo OB[O_COUNT] = {
  {"Flaga",          SPR_BANNER,     0.8f,0,     0, I_BANNER,    1, 1, 0, 0, 0, 0, O_NONE, 0, 1, 0,   0, 0},
  {"Latarnia",       SPR_LAMPPOST,   1.5f,T_PICK,0, I_LAMPPOST,  1, 1, 0, 0, 0, 0, O_NONE, 1, 1, 0,   0, 7.5f},
  {"Wielki głaz",    SPR_ROCK,      11.0f,T_PICK,1, I_STONE,     6, 10, I_COAL,   50, I_IRONORE, 30, O_CAVEDOWN, 1, 1, 0, 0, 0},
+ {"Dzwon osady",    SPR_LAMPPOST,   2.0f,T_AXE,0,  I_BELL,      1, 1, 0, 0, 0, 0, O_NONE, 1, 1, 0,   0, 4.0f},
 };
 static int isStorage(int o) { return o == O_CHEST || o == O_WARDROBE || o == O_BARREL; }
 static int isTree(int o) { return o >= O_TREE && o <= O_WILLOW; }
@@ -534,6 +536,7 @@ static const Recipe RC[] = {
     {I_BANNER, 1, ST_HAND, C_FURN, 0.6f, {{I_WOOL, 3}, {I_WOOD, 1}}},
     {I_LAMPPOST, 1, ST_BENCH, C_HOME, 1.2f, {{I_IRON, 2}, {I_TORCH, 2}, {I_GLASS, 1}}},
     {I_BRIDGE, 4, ST_BENCH, C_BUILD, 1.0f, {{I_WOOD, 4}, {I_FIBER, 2}}},
+    {I_BELL, 1, ST_BENCH, C_HOME, 2.0f, {{I_GOLD, 4}, {I_IRON, 4}, {I_WOOD, 10}}},
     {I_BOOKSHELF,1,ST_BENCH, C_FURN, 1.2f, {{I_WOOD, 6}, {I_LEATHER, 2}, {I_FIBER, 2}}},
     {I_SOFA,    1, ST_BENCH, C_FURN, 1.2f, {{I_WOOD, 4}, {I_WOOL, 4}}},
     {I_WARDROBE,1, ST_BENCH, C_FURN, 1.4f, {{I_WOOD, 10}, {I_IRON, 1}}},
@@ -690,7 +693,8 @@ typedef struct { int16_t x, y; uint8_t used, pad; char owner[16]; Slot s[40]; } 
 enum { Q_STATS = 40 };
 enum { ST_WOOD, ST_STONE, ST_DIAMOND, ST_TAMED, ST_BOSS, ST_FISH, ST_CROPS, ST_KILLS, ST_EMERALD, ST_TRADES, ST_LOOT, ST_POTIONS, ST_SHEAR, ST_STRUCTS,
        ST_DEATHS, ST_MINED, ST_CRAFTS, ST_DIST, ST_CAVES, ST_ENCHANTS, ST_UPGRADES, ST_VQUESTS, ST_RAIDS, ST_B_ICE, ST_B_KING, ST_B_QUEEN, ST_B_DRAGON,
-       ST_RUBY, ST_AMETHYST, ST_RIDES, ST_SAIL, ST_ISLANDS, ST_PVPKILLS, ST_VILLAGES, ST_MAXUPG };
+       ST_RUBY, ST_AMETHYST, ST_RIDES, ST_SAIL, ST_ISLANDS, ST_PVPKILLS, ST_VILLAGES, ST_MAXUPG,
+       ST_ELITES, ST_BRAIDS, ST_DELIVER, ST_COLONY, ST_REPMAX };
 enum { SK_HP, SK_STR, SK_BOW, SK_MINE, SK_SURV, SK_LUCK, NSK };
 typedef struct {
     uint32_t magic;
@@ -728,7 +732,12 @@ typedef struct {
     int reserved3[32];
     /* 5.8 */
     uint32_t worldSeed; uint8_t regionGen[NREG][NREG]; uint8_t padR[3];
-    int legacyCenter, reserved4[31];   /* legacyCenter: an old 400x400 world sits in region (2,2) */
+    int legacyCenter;   /* an old 400x400 world sits in region (2,2) */
+    /* 5.9: base raids and the player's own settlement (all zero in older saves) */
+    int braidOn, braidWave, braidNext; float braidT;
+    int colonyOn, colonyX, colonyY, colonyDay;
+    struct { uint8_t type, seed, job, pad; } colonist[8];
+    int reserved4[15];
 } State;
 #include "state_v7.h"
 static State S;

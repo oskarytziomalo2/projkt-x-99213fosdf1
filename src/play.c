@@ -263,11 +263,13 @@ static void rightClick(int tx, int ty, int reach, float wx, float wy) {
     int o = reach ? S.obj[ty][tx] : -1;
     int g = reach ? S.ground[ty][tx] : -1;
     if (v9RightClick(tx, ty, reach, wx, wy)) return;
+    if (reach && o == O_BELL) { v11BellClick(); return; }
     /* ---------- creatures ---------- */
     Mob *mm = mobAtMouse(wx, wy);
     if (mm && hypotf(mm->x - S.px, mm->y - S.py) < 2.8f) {
         if (mm->type == M_TRADER) { tradeMob = (int)(mm - S.mob); openInventory(2); sfx_play(SFX_TRADER, 0.8f, 1); return; }
         if (MI[mm->type].kind == K_VILLAGER) {
+            if (v11Shift && v11Invite(mm)) return;
             if (mm->type == M_VILLAGER) villagerTalk(mm);
             else { tradeMob = (int)(mm - S.mob); openInventory(mm->type == M_SMITH ? 6 : 2); sfx_play(SFX_TRADER, 0.8f, mm->type == M_PRIEST ? 0.8f : 1.1f); }
             return;
@@ -641,6 +643,7 @@ static void updatePlay(Input *in, float dt) {
     if (in->pressed['F'] && S.riding) dismountHorse();
     canSwimNow = S.creative || (!S.riding && (countItem(I_BOAT) > 0 || countItem(I_SHIP) > 0 || S.acc.item == I_ACC_WINGS));
     int onWater = playerOnWater();
+    v11Shift = in->down[K_SHIFT];
     int run = in->down[K_SHIFT] && S.hunger > 5 && S.thirst > 5;
     float sp = run ? 6.0f : 4.0f;
     if (S.riding) sp = run ? 9.5f : 7.5f;

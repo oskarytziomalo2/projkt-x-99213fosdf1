@@ -101,6 +101,13 @@ static const Ach ACH[] = {
     {"Mistrz", "Rozwiń umiejętność do 5"}, {"Przetrwać zimę", "Dożyj 25. dnia"}, {"Łowca", "Pokonaj 100 wrogów"},
     {"Górnik", "Wykop 300 skał i rud"}, {"Bogacz", "Zdobądź łącznie 50 szmaragdów"}, {"Alchemik", "Wypij 10 mikstur"},
     {"Wojownik areny", "Pokonaj gracza w PvP"}, {"Rolnik", "Zbierz 40 plonów"}, {"Żeglarz", "Przepłyń łódką 300 kratek"},
+    /* 5.9 */
+    {"Elitarny łowca", "Pokonaj elitarnego potwora"}, {"Pogromca elit", "Pokonaj 25 elitarnych potworów"},
+    {"Obrońca bazy", "Odeprzyj najazd na swoją bazę"}, {"Twierdza", "Odeprzyj 5 najazdów na bazę"},
+    {"Przyjaciel wioski", "Zdobądź reputację Przyjaciel"}, {"Bohater ludu", "Zdobądź reputację Bohater"},
+    {"Kurier", "Zanieś wieści do innej wioski"}, {"Założyciel", "Postaw Dzwon osady"}, {"Burmistrz", "Miej 5 mieszkańców w osadzie"},
+    {"Podróżnik", "Przejdź 20 000 kratek"}, {"Łowca przygód", "Odkryj 50 budowli"}, {"Skarbnik", "Zdobądź łącznie 250 szmaragdów"},
+    {"Stulecie", "Dożyj 100. dnia"}, {"Legenda", "Osiągnij 50. poziom"},
 };
 #define NACH ((int)(sizeof(ACH) / sizeof(ACH[0])))
 static float achBannerT; static int achBannerI;
@@ -125,8 +132,10 @@ static void achCheck(void) {
         S.stat[ST_POTIONS] >= 10, S.stat[ST_PVPKILLS] >= 1, S.stat[ST_CROPS] >= 40, S.stat[ST_SAIL] >= 300,
     };
     for (int i = 0; i < NACH && i < (int)(sizeof c / sizeof c[0]); i++) if (c[i]) achUnlock(i);
+    for (int k = 0; k < 14; k++) if (v11AchCond(k)) achUnlock(30 + k);
 }
 
+static void makeEliteFwd(Mob *m);
 /* ---------------- projectiles ---------------- */
 static void netSendProj(int a);
 static void enemyShot(float x, float y, float tx, float ty, float speed, float dmg, int kind) {
@@ -286,13 +295,13 @@ static void villageKeeper(float dt) {
         if (v->t > 0) { v->t -= 1.5f; continue; }
         if (!anyPlayerNear(v->x, v->y, 48)) continue;
         int have[5] = {0};
-        for (int i = 0; i < MAXMOB; i++) { Mob *m = &S.mob[i]; if (m->type && MI[m->type].kind == K_VILLAGER && m->home == k + 1)
+        for (int i = 0; i < MAXMOB; i++) { Mob *m = &S.mob[i]; if (villageMember(m, k))
             for (int r = 0; r < 5; r++) if (VROLE[r] == m->type && !have[r]) { have[r] = 1; break; } }
         for (int r = 0; r < 5; r++) if (!have[r]) {
             float x = v->x + (r - 2) * 2.5f + 0.5f, y = v->y + (r & 1 ? -2.5f : 2.5f) + 0.5f;
             if (!boxFree(x, y, 0.3f, 1)) { x = v->x + 0.5f; y = v->y + 0.5f; }
             Mob *m = spawnMob(VROLE[r], x, y);
-            if (m) { m->home = k + 1; m->hx = v->x + 0.5f; m->hy = v->y + 0.5f; m->seed = (uint8_t)(rnd() & 255); }
+            if (m) { m->home = 1; m->hx = v->x + 0.5f; m->hy = v->y + 0.5f; m->seed = (uint8_t)(rnd() & 255); }
             break;
         }
     }
@@ -314,7 +323,7 @@ static void raidStart(int k) {
             if (!inW((int)x, (int)y) || !boxFree(x, y, 0.3f, 1)) continue;
             float r = frand(); int t = M_ZOMBIE;
             if (S.day >= 8 && r < 0.12f) t = M_BRUTE; else if (r < 0.35f) t = M_SKELETON; else if (r < 0.55f) t = M_RUNNER;
-            Mob *m = spawnMob(t, x, y); if (m) { m->flags |= MF_RAID; m->home = k + 1; }
+            Mob *m = spawnMob(t, x, y); if (m) { m->flags |= MF_RAID; m->home = 1; m->hx = v->x + 0.5f; m->hy = v->y + 0.5f; if (frand() < 0.08f) makeEliteFwd(m); }
             break;
         }
     }
@@ -330,14 +339,15 @@ static void raidTick(float dt) {
         for (int k = 0; k < S.nst; k++) if (S.st[k].type == SR_VILLAGE && anyPlayerNear(S.st[k].x, S.st[k].y, 36)) { if (frand() < 0.45f) raidStart(k); break; }
         return;
     }
-    int left = 0; for (int i = 0; i < MAXMOB; i++) if (S.mob[i].type && (S.mob[i].flags & MF_RAID)) left++;
+    int left = 0; for (int i = 0; i < MAXMOB; i++) if (S.mob[i].type && (S.mob[i].flags & MF_RAID) && S.mob[i].pad1 != BRAID_MARK) left++;
     if (left) return;
     S.raidOn = 0;
     Struct *v = &S.st[S.raidVillage];
-    int villagers = 0; for (int i = 0; i < MAXMOB; i++) if (S.mob[i].type && MI[S.mob[i].type].kind == K_VILLAGER && S.mob[i].home == S.raidVillage + 1) villagers++;
+    int villagers = 0; for (int i = 0; i < MAXMOB; i++) if (villageMember(&S.mob[i], S.raidVillage)) villagers++;
     if (!anyPlayerNear(v->x, v->y, 50)) return;
     if (!villagers) { broadcastChat("Napad się skończył, ale wioska straciła wszystkich mieszkańców...", 0xff9060); return; }
     broadcastChat("WIOSKA OBRONIONA! Mieszkańcy dziękują i dają nagrodę!", 0x90ff90);
+    repGain(S.raidVillage, 15);
     int em = 6 + S.day / 3;
     for (int p = 0; p < MAXP; p++) {
         if (p == myId) { if (hypotf(S.px - v->x, S.py - v->y) < 50) { giveItem(I_EMERALD, em, S.px, S.py - 0.5f); applyRemoteXP(150, 16, S.px, S.py); } continue; }
@@ -355,26 +365,39 @@ static void vqOnKill(void) { if (S.vqType == 2 && S.vqHave < S.vqNeed) { S.vqHav
 static void vqText(char *b, int n) {
     if (S.vqType == 1) snprintf(b, n, "Wioska: przynieś %d x %s (%d/%d)", S.vqNeed, IT[S.vqItem].name, countItem(S.vqItem) < S.vqNeed ? countItem(S.vqItem) : S.vqNeed, S.vqNeed);
     else if (S.vqType == 2) snprintf(b, n, "Wioska: pokonaj %d potworów (%d/%d)", S.vqNeed, S.vqHave, S.vqNeed);
+    else if (S.vqType == 3) v11DeliveryText(b, n);
     else b[0] = 0;
 }
 static void villagerTalk(Mob *m) {
-    char b[200];
+    char b[200], who[48];
+    int vk = mobVillage(m), rp = repOf(vk);
+    snprintf(who, sizeof who, "%s  [%s %d]", villagerName(m), repName(rp), rp);
+    if (v11DeliveryTalk(m)) return;
+    if (rp >= 100 && frand() < 0.15f) {
+        static const int GIFT[6] = {I_BREAD, I_APPLEPIE, I_POT_HEAL, I_EMERALD, I_GOLD, I_CAKE};
+        giveItem(GIFT[rnd() % 6], 1 + (int)(rnd() % 2), m->x, m->y - 0.5f); say(who, "Bohaterze! Weź to, w podzięce za wszystko, co dla nas robisz."); hearts(m->x, m->y); return;
+    }
     if (S.vqType) {
         int done = S.vqType == 1 ? countItem(S.vqItem) >= S.vqNeed : S.vqHave >= S.vqNeed;
-        if (!done) { vqText(b, sizeof b); say("Mieszkaniec", b); return; }
+        if (!done) { vqText(b, sizeof b); say(who, b); return; }
         if (S.vqType == 1) removeItem(S.vqItem, S.vqNeed);
-        giveItem(I_EMERALD, S.vqReward, m->x, m->y - 0.5f);
+        if (rp >= 50) S.vqReward += S.vqReward / 2;   /* friends pay better */
+        giveItem(I_EMERALD, S.vqReward, m->x, m->y - 0.5f); repGain(vk >= 0 ? vk : S.vqVillage, 6);
         if (frand() < 0.5f) giveItem(frand() < 0.5f ? I_POT_HEAL : I_ARROW, frand() < 0.5f ? 1 : 12, m->x, m->y - 0.8f);
         gainXP(45 + S.vqReward * 4, m->x, m->y); S.stat[ST_VQUESTS]++;
-        say("Mieszkaniec", "Dziękuję, bardzo nam pomogłeś! Weź nagrodę. Przyjdź jeszcze, jeśli chcesz pomóc."); sfx_play(SFX_QUEST, 0.8f, 1.1f);
+        say(who, "Dziękuję, bardzo nam pomogłeś! Weź nagrodę. Przyjdź jeszcze, jeśli chcesz pomóc."); sfx_play(SFX_QUEST, 0.8f, 1.1f);
         S.vqType = 0; return;
     }
+    int tgt = frand() < 0.3f ? v11PickDeliveryTarget(vk) : -1;
+    if (tgt >= 0) { S.vqType = 3; S.vqItem = tgt; S.vqNeed = 1; S.vqHave = 0; float d = hypotf(S.st[tgt].x - m->x, S.st[tgt].y - m->y); S.vqReward = 6 + (int)(d / 60);
+        S.vqVillage = vk; v11DeliveryText(b, sizeof b); char t[200]; snprintf(t, sizeof t, "Mam pilne wieści dla sąsiadów - %s. Nagroda: %d szmaragdów.", b + 8, S.vqReward);
+        say(who, t); sfx_play(SFX_TRADER, 0.7f, 1.2f); return; }
     if (frand() < 0.4f) { S.vqType = 2; S.vqNeed = 6 + (int)(rnd() % 8); S.vqHave = 0; S.vqReward = 3 + S.vqNeed / 3;
         snprintf(b, sizeof b, "Potwory nie dają nam spać! Pokonaj %d z nich, a dostaniesz %d szmaragdów.", S.vqNeed, S.vqReward); }
     else { int k = (int)(rnd() % NVQB); S.vqType = 1; S.vqItem = VQBRING[k][0]; S.vqNeed = VQBRING[k][1]; S.vqHave = 0; S.vqReward = 3 + (int)(rnd() % 4);
         snprintf(b, sizeof b, "Potrzebujemy: %d x %s. Przynieś to, a zapłacę %d szmaragdami.", S.vqNeed, IT[S.vqItem].name, S.vqReward); }
-    S.vqVillage = villageOf(m->x, m->y);
-    say("Mieszkaniec", b); sfx_play(SFX_TRADER, 0.7f, 1.2f);
+    S.vqVillage = vk >= 0 ? vk : villageOf(m->x, m->y);
+    say(who, b); sfx_play(SFX_TRADER, 0.7f, 1.2f);
 }
 
 /* ---------------- horse & boat ---------------- */

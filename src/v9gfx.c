@@ -28,6 +28,7 @@ static int v9ObjSprite(int o, int tx, int ty, int id) {
         if (ripe && gfxLevel >= 2 && ((int)(gtime * 2 + tx * 3 + ty) % 7) == 0) px(sx + 4 + (int)(hash2(tx, ty, (int)gtime) % 8), sy + 4, 0xffffff);
         return -1;
     }
+    if (o == O_BELL) { drawBellObj(tx * TS - (int)floorf(camx), ty * TS - (int)floorf(camy)); return -1; }
     if (o == O_BOULDER || (o == O_CAVEDOWN && ty < SURF)) {
         int icx = (int)floorf(camx), icy = (int)floorf(camy), sx = tx * TS - icx, sy = ty * TS - icy, cx = sx + 8;
         if (o == O_BOULDER) {   /* a big mossy boulder, wider than its tile */

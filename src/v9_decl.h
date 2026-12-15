@@ -1,5 +1,5 @@
 /* v9 (5.3) forward declarations */
-#define GAME_VERSION "5.8.2"
+#define GAME_VERSION "5.9.0"
 static volatile int updState;            /* 0 nothing, 1 update available, 2 downloading, 3 ready -> restart, 4 failed */
 static char updVer[32]; static volatile float updProg;
 static void (*platformUpdate)(void) = 0;
@@ -62,3 +62,18 @@ static void netRegionGenerated(int rx, int ry);
 static int netHostDedicatedFlag(void);
 static void genRegion(int rx, int ry);
 static int readStateFileEx(const char *path, State *out, int hdrOnly);
+
+/* 5.9 */
+static int v11Shift;
+static void v11MaybeElite(Mob *m); static float v11EliteDmg(const Mob *m); static float v11EliteTaken(const Mob *m); static int v11EliteEff(const Mob *m);
+static float v11EliteTick(Mob *m, float dt, int hasTarget, float tx, float ty); static void v11EliteKilled(Mob *m); static float mobMaxHpM(const Mob *m);
+static int isColonist(const Mob *m); static void colonistDied(Mob *m); static void v11Tick(float dt); static int v11AchCond(int k);
+static int v11DeliveryTalk(Mob *m); static void v11DeliveryText(char *b, int n); static int v11PickDeliveryTarget(int from); static void repGain(int k, int n);
+static int mobVillage(const Mob *m); static int villageMember(const Mob *m, int k); static const char *villagerName(const Mob *m); static int repOf(int k);
+static const char *repName(int r); static int v11Invite(Mob *m); static void v11BellClick(void); static void drawBellObj(int sx, int sy);
+static void v11EliteDrawUnder(const Mob *m, int sx, int sy, int w, int h); static void v11EliteDrawOver(const Mob *m, int sx, int sy, int w);
+static void v11VillagerDraw(const Mob *m, int sx, int sy, int w); static void drawBaseRaidHud(void); static void titleCinematic(void); static void drawAchScreen(Input *in);
+static int eliteOf(const Mob *m);
+#define BRAID_MARK 0xB0
+static int tcReady, tcWorldDirty;
+static void hearts(float x, float y);

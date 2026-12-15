@@ -415,11 +415,9 @@ static void drawHelp(void) {
 }
 
 static void drawTitleBg(void) {
-    float t = gtime * 0.6f;
-    S.px = WW / 2 + sinf(t * 0.07f) * 60; S.py = SURF / 2 + cosf(t * 0.09f) * 50;
-    if (S.time < 0.1f || S.time > 0.5f) S.time = 0.3f;
-    drawWorld();
-    rectA(0, 0, SW, SH, 0x0a1408, 110);
+    titleCinematic();   /* 5.9: animated scenes, see v11ui.c */
+    if (mode != MODE_TITLE) { rectA(0, 0, SW, SH, 0x0a1408, 90); return; }
+    for (int x = SW / 2 - 110; x < SW / 2 + 110; x++) { int d = abs(x - SW / 2); rectA(x, 104, 1, 220, 0x060a06, d < 80 ? 70 : 70 - (d - 80) * 2); }
 }
 /* DEEPWILD logo: thick outline, green-to-teal gradient, highlight line and a few hanging vines */
 static void drawLogo(int cx, int y) {
@@ -433,6 +431,8 @@ static void drawLogo(int cx, int y) {
         uint32_t c = mixc(0xc8f878, 0x1f8a6a, (int)(t * 256));
         if (yy - y < sc) c = mixc(c, 0xffffff, 110);                                   /* top highlight */
         if (((xx * 7 + yy * 3) % 23) == 0) c = mixc(c, 0x0a3a20, 90);                   /* texture */
+        { float sw = fmodf(gtime * 0.45f, 2.2f) * (x1 - x0 + 120) - 60, dd = (xx - x0) - sw - (yy - y) * 0.7f;   /* light sweep */
+          if (dd > -6 && dd < 6) c = mixc(c, 0xffffff, (int)(150 * (1 - fabsf(dd) / 6))); }
         FB[yy * SW + xx] = c;
     }
     for (int k = 0; k < 9; k++) {   /* vines */
@@ -442,12 +442,16 @@ static void drawLogo(int cx, int y) {
 }
 static void drawTitle(Input *in) {
     drawTitleBg();
-    drawLogo(SW / 2, 34);
-    drawChar(SPR_P_DOWN, SW / 2 - 150, 150, 3, 0, skinShirt, skinHair, skinSkin, 0, 0);
+    { int ly = 34 + (int)lroundf(sinf(gtime * 1.3f) * 2);   /* logo glow pulse */
+      float p = 0.5f + 0.5f * sinf(gtime * 2.1f);
+      for (int k = 0; k < 3; k++) ellipseA(SW / 2, ly + 28, 150 + k * 24, 26 + k * 8, 0x60ff90, (int)(14 * p) + 6);
+      drawLogo(SW / 2, ly); }
+    int fr = ((int)(gtime * 2)) & 1, bob = (int)lroundf(sinf(gtime * 2.6f));
+    drawChar(fr ? SPR_P_DOWN2 : SPR_P_DOWN, SW / 2 - 150, 150 + bob, 3, 0, skinShirt, skinHair, skinSkin, 0, 0);
     if (netError[0]) textC(netError, SW / 2, 342, 1, 0xff8080);
-    sprEx(SPR_DOG, SW / 2 - 190, 174, 2, 0, 0, 0, 0, 0);
-    sprEx(SPR_ZOMBIE, SW / 2 + 100, 150, 3, 0, 0, 0, 0, 0);
-    sprEx(SPR_SKELETON, SW / 2 + 150, 170, 2, 0, 0, 0, 0, 0);
+    sprEx(fr ? SPR_DOG2 : SPR_DOG, SW / 2 - 190, 174, 2, 0, 0, 0, 0, 0);
+    sprEx(fr ? SPR_ZOMBIE2 : SPR_ZOMBIE, SW / 2 + 100, 150 - bob, 3, 0, 0, 0, 0, 0);
+    sprEx(fr ? SPR_SKELETON : SPR_SKELETON2, SW / 2 + 150, 170 + bob, 2, 0, 0, 0, 0, 0);
     int y = hasSave ? 118 : 130;
     if (hasSave) { if (btn(in, "Kontynuuj", SW / 2, y, 150)) { if (loadGame()) { mode = MODE_PLAY; texSeason = -1; } } y += 28; }
     if (btn(in, "Jeden gracz", SW / 2, y, 150)) { scanWorlds(); worldSel = -1; mode = MODE_SPLIST; } y += 28;
@@ -586,7 +590,7 @@ static const char *volLabel(void) { static char b[32]; if (musicVol == 0) snprin
 static void updateMusicMood(void) {
     int m = 1;
     if (mode == MODE_TITLE || mode == MODE_NEWGAME || mode >= MODE_MP || (mode == MODE_HELP && prevMode == MODE_TITLE)) m = 0;
-    else if (anyBoss() || S.raidOn) m = 3;
+    else if (anyBoss() || S.raidOn || S.braidOn) m = 3;
     else if (isNight()) m = 2;
     musicMood = m;
     if (m == 0) { for (int k = 0; k < 10; k++) ambTarget[k] = 0; ambTarget[0] = 0.5f; }
@@ -610,7 +614,7 @@ void game_cmdline(const char *cmd) {
     if (p && steamOk) { unsigned long long id = strtoull(p + 14, 0, 10); if (id) { steam_join_lobby((uint64_t)id); mode = MODE_NETWAIT; netConnecting = 1; } }
 }
 void game_on_close(void) {
-    if (mode == MODE_PLAY || mode == MODE_INV || mode == MODE_PAUSE || mode == MODE_MAP) { putBackHeld(); saveGame(); }
+    if (mode == MODE_PLAY || mode == MODE_INV || mode == MODE_PAUSE || mode == MODE_MAP || mode == MODE_ACH) { putBackHeld(); saveGame(); }
     netStop(1); steam_shutdown();
 }
 int game_wants_quit(void) { return wantQuit; }
@@ -632,12 +636,12 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
 
     netTick(dt);
     bossAllDeadCheck();
-    if ((mode == MODE_INV || mode == MODE_MAP || mode == MODE_PAUSE) && S.hp <= 0 && playerDeadT <= 0) die();
-    if (netMode == NM_HOST && (mode == MODE_INV || mode == MODE_PAUSE || mode == MODE_MAP || mode == MODE_HELP)) {
+    if ((mode == MODE_INV || mode == MODE_MAP || mode == MODE_PAUSE || mode == MODE_ACH) && S.hp <= 0 && playerDeadT <= 0) die();
+    if (netMode == NM_HOST && (mode == MODE_INV || mode == MODE_PAUSE || mode == MODE_MAP || mode == MODE_HELP || mode == MODE_ACH)) {
         S.time += dt / DAYLEN; if (S.time >= 1) { S.time -= 1; S.day++; }
         simulateWorld(dt); updateMobs(dt);
     }
-    if (netMode == NM_CLIENT && (mode == MODE_INV || mode == MODE_PAUSE || mode == MODE_MAP)) updateArrows(dt);
+    if (netMode == NM_CLIENT && (mode == MODE_INV || mode == MODE_PAUSE || mode == MODE_MAP || mode == MODE_ACH)) updateArrows(dt);
     updateMusicMood();
     if (in->pressed['N'] && mode != MODE_INV) {
         if (musicVol) { volBeforeMute = musicVol; musicVol = 0; } else musicVol = volBeforeMute ? volBeforeMute : 6;
@@ -732,7 +736,8 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
                 if (btn(in, steamOk && steamLobby ? "Zaproś znajomych (Steam)" : "Zaproś (Steam niedostępny)", SW / 2, y, 236) && steamOk) steam_invite(); y += 26;
                 if (btn(in, S.pvp ? "PvP: WŁĄCZONE" : "PvP: wyłączone", SW / 2, y, 236)) { S.pvp = !S.pvp; broadcastChat(S.pvp ? "Gospodarz włączył PvP - gracze mogą się atakować!" : "Gospodarz wyłączył PvP.", S.pvp ? 0xff8060 : 0x90ff90); } y += 26;
             } else { textC(S.pvp ? "PvP jest włączone przez gospodarza" : "PvP wyłączone", SW / 2, y - 4, 1, S.pvp ? 0xff8060 : 0xa0c0a0); y += 18; }
-            if (btn(in, "Wróć do gry", SW / 2, y, 236) || in->pressed[K_ESC]) mode = MODE_PLAY; y += 26;
+            if (btn(in, "Wróć do gry", SW / 2 - 60, y, 116) || in->pressed[K_ESC]) mode = MODE_PLAY;
+            if (btn(in, "Osiągnięcia", SW / 2 + 60, y, 116)) { mode = MODE_ACH; break; } y += 26;
             if (btn(in, "Wygląd postaci", SW / 2 - 60, y, 116)) { skinPrev = MODE_PAUSE; mode = MODE_SKIN; break; }
             if (btn(in, minimapOn ? "Minimapa: wł." : "Minimapa: wył.", SW / 2 + 60, y, 116)) { minimapOn = !minimapOn; saveSettings(); } y += 26;
             if (btn(in, volLabel(), SW / 2 - 60, y, 116)) cycleVolume();
@@ -740,7 +745,7 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
             if (btn(in, gfxLabel(), SW / 2 - 60, y, 116)) cycleGfx();
             if (btn(in, fullscreenPref ? "Pełny ekran" : "Okno", SW / 2 + 60, y, 116)) toggleFs(); y += 26;
             if (btn(in, netMode == NM_HOST ? "Zapisz i zakończ serwer" : "Rozłącz się", SW / 2, y, 236)) {
-                saveGame(); netStop(1); mode = MODE_TITLE; for (int i = 0; i < MAXMOB; i++) S.mob[i].type = 0; checkSave();
+                saveGame(); netStop(1); mode = MODE_TITLE; tcWorldDirty = 1; for (int i = 0; i < MAXMOB; i++) S.mob[i].type = 0; checkSave();
             }
             y += 24;
             textC("Gracze na serwerze:", SW / 2, y, 1, 0xffe080); y += 14;
@@ -750,7 +755,7 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
         }
         if (btn(in, "Wróć do gry", SW / 2, 84, 236) || in->pressed[K_ESC]) mode = MODE_PLAY;
         else if (btn(in, "Zapisz grę", SW / 2, 112, 236)) { saveGame(); setMsg("Gra zapisana."); mode = MODE_PLAY; }
-        else if (btn(in, "Osiągnięcia i statystyki", SW / 2, 140, 236)) { openInventory(4); }
+        else if (btn(in, "Osiągnięcia i statystyki", SW / 2, 140, 236)) { mode = MODE_ACH; }
         else if (btn(in, "Wygląd postaci", SW / 2, 168, 236)) { skinPrev = MODE_PAUSE; mode = MODE_SKIN; }
         else if (btn(in, "Jak grać", SW / 2 - 60, 196, 116)) { prevMode = MODE_PAUSE; mode = MODE_HELP; }
         else if (btn(in, minimapOn ? "Minimapa: wł." : "Minimapa: wył.", SW / 2 + 60, 196, 116)) { minimapOn = !minimapOn; saveSettings(); }
@@ -758,7 +763,11 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
         else if (btn(in, sfxLabel(), SW / 2 + 60, 224, 116)) cycleSfx();
         else if (btn(in, gfxLabel(), SW / 2 - 60, 252, 116)) cycleGfx();
         else if (btn(in, fullscreenPref ? "Pełny ekran" : "Okno", SW / 2 + 60, 252, 116)) toggleFs();
-        else if (btn(in, "Zapisz i wyjdź do menu", SW / 2, 284, 236)) { saveGame(); mode = MODE_TITLE; for (int i = 0; i < MAXMOB; i++) S.mob[i].type = 0; }
+        else if (btn(in, "Zapisz i wyjdź do menu", SW / 2, 284, 236)) { saveGame(); mode = MODE_TITLE; tcWorldDirty = 1; for (int i = 0; i < MAXMOB; i++) S.mob[i].type = 0; }
+        break;
+    case MODE_ACH:
+        drawWorld(); applyLighting(); drawAchScreen(in);
+        if (in->pressed[K_ESC]) mode = MODE_PAUSE;
         break;
     case MODE_HELP:
         if (prevMode == MODE_TITLE) { Input z; memset(&z, 0, sizeof z); drawTitle(&z); } else { drawWorld(); applyLighting(); }
@@ -781,7 +790,7 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
         char b[64]; snprintf(b, 64, "Przetrwałeś dni: %d", deathDays); textC(b, SW / 2, 130, 2, 0xffffff);
         snprintf(b, 64, "Pokonani wrogowie: %d", deathKills); textC(b, SW / 2, 156, 1, 0xe0e0e0);
         if (btn(in, "Zagraj ponownie (R)", SW / 2, 190, 180) || in->pressed['R']) newGame(S.diff);
-        else if (btn(in, "Menu główne", SW / 2, 220, 180) || in->pressed[K_ESC]) mode = MODE_TITLE;
+        else if (btn(in, "Menu główne", SW / 2, 220, 180) || in->pressed[K_ESC]) { mode = MODE_TITLE; tcWorldDirty = 1; }
         break; }
     }    tooltipFlush();
 }
@@ -790,7 +799,7 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
 static int netPlayerCount(void);
 void game_presence(char *details, int dn, char *state, int sn, int *psize, int *pmax) {
     *psize = *pmax = 0;
-    if (mode != MODE_PLAY && mode != MODE_INV && mode != MODE_PAUSE && mode != MODE_MAP && mode != MODE_DEAD && mode != MODE_HELP) {
+    if (mode != MODE_PLAY && mode != MODE_INV && mode != MODE_PAUSE && mode != MODE_MAP && mode != MODE_ACH && mode != MODE_DEAD && mode != MODE_HELP) {
         snprintf(details, dn, "W menu głównym"); state[0] = 0; return;
     }
     if (mode == MODE_HELP && prevMode == MODE_TITLE) { snprintf(details, dn, "W menu głównym"); state[0] = 0; return; }

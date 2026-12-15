@@ -14,14 +14,14 @@ enum { SFX_CHOP, SFX_MINE, SFX_BREAKWOOD, SFX_BREAKSTONE, SFX_BREAKPLANT, SFX_ST
        SFX_ROAR, SFX_GROWL, SFX_EAT, SFX_DRINK, SFX_SPLASH, SFX_PLOP, SFX_PLACE_WOOD, SFX_PLACE_STONE, SFX_CLICK, SFX_BAG,
        SFX_BOW, SFX_ARROWHIT, SFX_QUEST, SFX_TAME, SFX_DEATH, SFX_BOSSAPPEAR,
        SFX_SLIME, SFX_FROG, SFX_THUNDER, SFX_POTION, SFX_COIN, SFX_SHEARS, SFX_DISCOVER, SFX_TRADER, SFX_BIGSPLASH,
-       SFX_CAST_FIRE, SFX_CAST_ICE, SFX_ZAP, SFX_HEAL, SFX_MANA, SFX_COUNT };
+       SFX_CAST_FIRE, SFX_CAST_ICE, SFX_ZAP, SFX_HEAL, SFX_MANA, SFX_HORN, SFX_BELL, SFX_ELITE, SFX_COUNT };
 static const char *SFXFILES[SFX_COUNT] = {
     "chop0,chop1,chop2", "mine0,mine1,mine2", "breakwood", "breakstone", "breakplant", "step_grass0,step_grass1",
     "step_sand0,step_sand1", "step_snow0,step_snow1", "step_stone0,step_stone1", "step_wood0,step_wood1", "pickup", "craft",
     "hit0,hit1", "swing", "hurt0,hurt1", "groan0,groan1,groan2", "rattle", "hiss", "roar", "growl", "eat", "drink", "splash",
     "plop", "place_wood", "place_stone", "click", "bag", "bow", "arrowhit", "quest", "tame", "death", "bossappear",
     "slime0,slime1", "frog0,frog1", "thunder0,thunder1", "potion", "coin", "shears", "discover", "trader", "bigsplash",
-    "cast_fire", "cast_ice", "zap", "heal", "mana"};
+    "cast_fire", "cast_ice", "zap", "heal", "mana", "horn", "bell", "elite"};
 
 typedef struct { int16_t *pcm; int len; } Sample;
 static Sample SMP[96]; static int nSmp;

@@ -1,10 +1,10 @@
 /* ================= v6 UI: skills, achievements, enchanting, blacksmith, village trade, appearance ================= */
 
 static void drawInvTabs(Input *in) {
-    static const char *T[4] = {"Kreatywny", "Crafting", "Postać (K)", "Osiągnięcia"};
-    static const int ID[4] = {7, 0, 3, 4};
-    int k0 = S.creative ? 0 : 1, n = 4 - k0, wd = S.creative ? 78 : 106;
-    for (int k = k0; k < 4; k++) {
+    static const char *T[3] = {"Kreatywny", "Crafting", "Postać (K)"};
+    static const int ID[3] = {7, 0, 3};
+    int k0 = S.creative ? 0 : 1, wd = S.creative ? 104 : 156;
+    for (int k = k0; k < 3; k++) {
         int x = 304 + (k - k0) * wd, sel = invTab == ID[k];
         int hov = in->mx >= x && in->mx < x + wd - 4 && in->my >= 10 && in->my < 25;
         panel(x, 10, wd - 4, 15, sel ? 0x6a5a3a : hov ? 0x4a4438 : 0x34302a);
@@ -176,7 +176,7 @@ static void tradeRow(Input *in, const Offer *O, int y) {
     if (uiBtn(in, "Wymień", 548, y + 4, 66, 22, 0x3a7a34, can)) {
         removeItem(O->give, O->gn);
         if (addItem(O->get, O->n)) setMsgC("Ekwipunek pełny!", 0xff8080);
-        S.stat[ST_TRADES]++; if (O->get == I_EMERALD) S.stat[ST_EMERALD] += O->n;
+        S.stat[ST_TRADES]++; if (tradeMob >= 0 && frand() < 0.5f) repGain(mobVillage(&S.mob[tradeMob]), 1); if (O->get == I_EMERALD) S.stat[ST_EMERALD] += O->n;
         sfx_play(SFX_COIN, 0.9f, 1); uburst(580, y + 15, 0x60ff90, 12);
     }
     if (in->mx >= 468 && in->mx < 484 && in->my >= y + 7 && in->my < y + 23 && !held.item) tooltip(in, O->get, 0);
