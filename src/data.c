@@ -48,7 +48,7 @@ enum { I_NONE,
        I_SEGG_ZKING, I_SEGG_ICE, I_SEGG_SPIDER, I_SEGG_DRAGON, I_SEGG_WARDEN, I_SEGG_PIRATE, I_SEGG_ZOMBIE,
        I_MANADUST, I_POT_MANA, I_MANACRYSTAL, I_WAND_FIRE, I_WAND_ICE, I_WAND_BOLT, I_STAFF_LIFE, I_STAFF_STAR,
        I_DYE1, I_DYE2, I_DYE3, I_DYE4, I_DYE5, I_DYE6, I_CWALL1, I_CWALL2, I_CWALL3, I_CWALL4, I_CWALL5, I_CWALL6,
-       I_ROOF, I_STAIRS, I_SIGN, I_BANNER, I_LAMPPOST, I_BRIDGE, I_BELL, I_COUNT };
+       I_ROOF, I_STAIRS, I_SIGN, I_BANNER, I_LAMPPOST, I_BRIDGE, I_BELL, I_BAG1, I_BAG2, I_BAG3, I_COUNT };
 
 enum { T_NONE, T_PICK, T_AXE, T_SWORD, T_HOE, T_ROD, T_BOW, T_ARMOR, T_SHOVEL, T_SHEARS, T_SPEAR, T_ACC, T_POTION, T_BUCKET, T_WAND };
 #define PL_FLOOR 200   /* 5.9.3: were 100-106, which clashed with objects 100-106 (stairs, sign, banner, lamp post...) */
@@ -284,6 +284,9 @@ static const ItemInfo IT[I_COUNT] = {
     {"Latarnia", "Wysoka lampa na ulice i ogrody.", SPR_LAMPPOST, 20, 0, 0, O_LAMPPOST, 0, 0, 0},
     {"Most", "Połóż na wodzie - można po nim chodzić.", SPR_I_BRIDGE, 99, 0, 0, 0, 0, 0, 0},
     {"Dzwon osady", "Postaw w bazie, by założyć własną osadę. Zapraszaj mieszkańców wiosek (Shift + PPM).", SPR_LAMPPOST, 1, 0, 0, O_BELL, 0, 0, 0},
+    {"Mały plecak", "PPM - załóż: +9 miejsc w ekwipunku.", SPR_I_LEATHER, 1, 0, 0, 0, 0, 0, 0},
+    {"Średni plecak", "PPM - załóż: +18 miejsc w ekwipunku.", SPR_I_LEATHER, 1, 0, 0, 0, 0, 0, 0},
+    {"Duży plecak", "PPM - załóż: +27 miejsc w ekwipunku.", SPR_I_LEATHER, 1, 0, 0, 0, 0, 0, 0},
 };
 
 static int isPotion(int it) { return it >= I_POT_HEAL && it <= I_POT_WARM; }
@@ -537,6 +540,9 @@ static const Recipe RC[] = {
     {I_LAMPPOST, 1, ST_BENCH, C_HOME, 1.2f, {{I_IRON, 2}, {I_TORCH, 2}, {I_GLASS, 1}}},
     {I_BRIDGE, 4, ST_BENCH, C_BUILD, 1.0f, {{I_WOOD, 4}, {I_FIBER, 2}}},
     {I_BELL, 1, ST_BENCH, C_HOME, 2.0f, {{I_GOLD, 4}, {I_IRON, 4}, {I_WOOD, 10}}},
+    {I_BAG1, 1, ST_BENCH, C_TOOLS, 1.5f, {{I_LEATHER, 6}, {I_STRING, 4}}},
+    {I_BAG2, 1, ST_BENCH, C_TOOLS, 2.0f, {{I_LEATHER, 10}, {I_WOOL, 6}, {I_IRON, 2}}},
+    {I_BAG3, 1, ST_BENCH, C_TOOLS, 2.5f, {{I_LEATHER, 16}, {I_FUR, 6}, {I_GOLD, 3}}},
     {I_BOOKSHELF,1,ST_BENCH, C_FURN, 1.2f, {{I_WOOD, 6}, {I_LEATHER, 2}, {I_FIBER, 2}}},
     {I_SOFA,    1, ST_BENCH, C_FURN, 1.2f, {{I_WOOD, 4}, {I_WOOL, 4}}},
     {I_WARDROBE,1, ST_BENCH, C_FURN, 1.4f, {{I_WOOD, 10}, {I_IRON, 1}}},
@@ -738,6 +744,8 @@ typedef struct {
     int colonyOn, colonyX, colonyY, colonyDay;
     struct { uint8_t type, seed, job, pad; } colonist[8];
     int reserved4[15];
+    /* 5.9.6: backpacks (zero in older saves) */
+    int bagLevel; Slot bag[27];
 } State;
 #include "state_v7.h"
 static State S;

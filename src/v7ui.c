@@ -135,7 +135,7 @@ static int creativeCat(int it) {
     if (it == I_BRIDGE || it == I_STAIRS) return CC_BUILD;
     if (t == T_ARMOR || t == T_ACC || it == I_SKIN_E || it == I_SKIN_F) return CC_ARMOR;
     if (t == T_PICK || t == T_AXE || t == T_HOE || t == T_ROD || t == T_SHOVEL || t == T_SHEARS || t == T_BUCKET || it == I_MAP || it == I_BOAT || it == I_SHIP ||
-        it == I_SADDLE || it == I_TREASUREMAP || it == I_WORM || it == I_LANTERN || it == I_SEACHEST) return CC_TOOLS;
+        it == I_SADDLE || (it >= I_BAG1 && it <= I_BAG3) || it == I_TREASUREMAP || it == I_WORM || it == I_LANTERN || it == I_SEACHEST) return CC_TOOLS;
     if (pl > 0 && pl < O_COUNT) {
         if (isCrop(pl) || isFruitTree(pl) || pl == O_SAPLING || it == I_SEEDS || it == I_SAPLING) return CC_PLANT;
         if (OB[pl].wall || it == I_DOOR || it == I_FENCE || it == I_FLOOR || it == I_CARPET || it == I_TORCH || it == I_SPIKES || it == I_TOWER || it == I_WALLW || it == I_WALLS || it == I_BRICKW || it == I_GLASSW) return CC_BUILD;

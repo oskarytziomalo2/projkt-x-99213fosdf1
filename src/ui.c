@@ -20,9 +20,12 @@ static void uburst(float x, float y, uint32_t c, int n) {
 #define SLOT_TRASH 201
 #define SLOT_CHEST 100
 #define SLOT_ACC 202
+static int invPage;   /* 0: backpack rows, 1: the extra bag (5.9.6) */
 static int slotXY(int id, int *x, int *y) {
     if (id >= 0 && id < 9) { *x = 16 + id * 26; *y = 232; return 1; }
-    if (id >= 9 && id < NINV) { int k = id - 9; *x = 16 + (k % 9) * 26; *y = 140 + (k / 9) * 26; return 1; }
+    if (S.bagLevel <= 0) invPage = 0;
+    if (id >= 9 && id < 36) { if (invPage) { *x = *y = -999; return 0; } int k = id - 9; *x = 16 + (k % 9) * 26; *y = 140 + (k / 9) * 26; return 1; }
+    if (id >= 36 && id < NINV) { if (!invPage) { *x = *y = -999; return 0; } int k = id - 36; *x = 16 + (k % 9) * 26; *y = 140 + (k / 9) * 26; return 1; }
     if (id == SLOT_ARMOR) { *x = 262; *y = 42; return 1; }
     if (id == SLOT_ACC) { *x = 262; *y = 88; return 1; }
     if (id == SLOT_TRASH) { *x = 226; *y = 264; return 1; }
@@ -31,7 +34,7 @@ static int slotXY(int id, int *x, int *y) {
 }
 static Slot trashSlot;
 static Slot *slotPtr(int id) {
-    if (id >= 0 && id < NINV) return &S.inv[id];
+    if (id >= 0 && id < NINV) return &INV(id);
     if (id == SLOT_ARMOR) return &S.armor;
     if (id == SLOT_ACC) return &S.acc;
     if (id == SLOT_TRASH) return &trashSlot;
@@ -39,12 +42,12 @@ static Slot *slotPtr(int id) {
     return 0;
 }
 static int slotAtMouse(int mx, int my) {
-    int ids[NINV + 32], n = 0;
+    int ids[NINV_MAX + 32], n = 0;
     for (int i = 0; i < NINV; i++) ids[n++] = i;
     ids[n++] = SLOT_ARMOR; ids[n++] = SLOT_TRASH; ids[n++] = SLOT_ACC;
     if (invTab == 1 && openChest >= 0) for (int i = 0; i < 18; i++) ids[n++] = SLOT_CHEST + i;
     for (int k = 0; k < n; k++) {
-        int x, y; slotXY(ids[k], &x, &y);
+        int x, y; if (!slotXY(ids[k], &x, &y)) continue;
         if (mx >= x && mx < x + 24 && my >= y && my < y + 24) return ids[k];
     }
     return -1;
@@ -263,7 +266,7 @@ static void drawChestTab(Input *in) {
     text("Shift+LPM - szybkie przenoszenie", 306, 50, 0xa0a090);
     panel(332, 68, 6 * 30 + 10, 3 * 30 + 10, 0x241f18);
     if (uiBtn(in, "Weź wszystko", 332, 172, 120, 22, 0x3a6a54, 1)) for (int i = 0; i < 18; i++) moveStack(&S.chest[openChest].s[i], 0, NINV);
-    if (uiBtn(in, "Włóż wszystko", 460, 172, 120, 22, 0x6a5a3a, 1)) for (int i = 9; i < NINV; i++) moveStack(&S.inv[i], SLOT_CHEST, SLOT_CHEST + 18);
+    if (uiBtn(in, "Włóż wszystko", 460, 172, 120, 22, 0x6a5a3a, 1)) for (int i = 9; i < NINV; i++) moveStack(&INV(i), SLOT_CHEST, SLOT_CHEST + 18);
     textWrap("Skrzynie chronią twoje rzeczy. Po zniszczeniu skrzyni jej zawartość trafi do twojego plecaka.", 306, 210, 50, 0xb0a890);
 }
 
@@ -328,12 +331,21 @@ static void drawInventory(Input *in, float dt) {
     snprintf(b, 96, "Pokonani: %d  Odkryto: %d", S.stat[ST_KILLS], S.stat[ST_STRUCTS]); text(b, 94, y, 0xc0c0b0);
     text("Zbroja", 256, 30, 0xc0b8a0);
     text("Amulet", 256, 76, 0xc0b8a0);
-    text("Plecak", 16, 128, 0xc0b8a0);
+    if (S.bagLevel > 0) {   /* tabs: backpack rows / extra bag */
+        static const char *BN[4] = {"", "Mały plecak", "Średni plecak", "Duży plecak"};
+        for (int t = 0; t < 2; t++) {
+            int x = 16 + t * 118, w = 114, sel = invPage == t, hv = in->mx >= x && in->mx < x + w && in->my >= 124 && in->my < 138;
+            rect(x, 124, w, 14, sel ? 0x5a4422 : hv ? 0x3a3020 : 0x2a241a); rectO(x, 124, w, 14, sel ? 0xe0b050 : 0x5a4a30);
+            char b[40]; snprintf(b, sizeof b, t ? "%s (+%d)" : "Ekwipunek", BN[S.bagLevel], S.bagLevel * 9);
+            textC(b, x + w / 2, 127, 1, sel ? 0xffe080 : 0xc8b898);
+            if (hv && in->lmbp && !sel) { invPage = t; sfx_play(SFX_CLICK, 0.7f, 1.2f); }
+        }
+    } else text("Plecak", 16, 128, 0xc0b8a0);
     text("Pasek szybkiego wyboru (1-9)", 16, 220, 0xc0b8a0);
     if (uiBtn(in, "Sortuj", 16, 264, 64, 22, 0x4a5a6a, 1)) sortInventory();
     text("Kosz", 194, 270, 0xc0b8a0);
     int hov = slotAtMouse(in->mx, in->my);
-    for (int i = 0; i < NINV; i++) { int x, yy; slotXY(i, &x, &yy); drawSlot(x, yy, 24, &S.inv[i], i == S.sel, hov == i); if (slotFlash[i] > 0) rectA(x, yy, 24, 24, 0xffffff, (int)(slotFlash[i] * 400)); }
+    for (int i = 0; i < NINV; i++) { int x, yy; if (!slotXY(i, &x, &yy)) continue; drawSlot(x, yy, 24, &INV(i), i == S.sel, hov == i); if (slotFlash[i] > 0) rectA(x, yy, 24, 24, 0xffffff, (int)(slotFlash[i] * 400)); }
     { int x, yy; slotXY(SLOT_ARMOR, &x, &yy); drawSlot(x, yy, 24, &S.armor, 0, hov == SLOT_ARMOR); if (!S.armor.item) { dimIcon = 1; itemIcon(I_ARMOR3, x + 4, yy + 4, 1); dimIcon = 0; } }
     { int x, yy; slotXY(SLOT_ACC, &x, &yy); drawSlot(x, yy, 24, &S.acc, 0, hov == SLOT_ACC); if (!S.acc.item) { dimIcon = 1; itemIcon(I_ACC_WIND, x + 4, yy + 4, 1); dimIcon = 0; } }
     { int x, yy; slotXY(SLOT_TRASH, &x, &yy); drawSlot(x, yy, 24, &trashSlot, 0, hov == SLOT_TRASH); spr(SPR_SKULL, x + 4, yy + 5); }
@@ -349,7 +361,7 @@ static void drawInventory(Input *in, float dt) {
         if (invTab == 3) drawSkillsTab(in); else if (invTab == 4) drawAchTab(in); else if (invTab == 7) drawCreativeTab(in); else drawCrafting(in, dt);
     }
     if (hov >= 0 && (in->lmbp || in->rmbp)) { clickSlot(in, hov); sfx_play(SFX_CLICK, 0.6f, 0.7f); }
-    if (hov >= 0 && hov < NINV && !held.item) for (int k = 0; k < 9; k++) if (in->pressed['1' + k] && hov != k) { Slot t = S.inv[k]; S.inv[k] = S.inv[hov]; S.inv[hov] = t; }
+    if (hov >= 0 && hov < NINV && !held.item) for (int k = 0; k < 9; k++) if (in->pressed['1' + k] && hov != k) { Slot t = INV(k); INV(k) = INV(hov); INV(hov) = t; }
     for (int i = 0; i < 96; i++) if (uparts[i].t > 0) {
         UPart *p = &uparts[i]; p->t -= dt; p->x += p->vx * dt; p->y += p->vy * dt; p->vy += 200 * dt;
         rect((int)p->x, (int)p->y, 2, 2, p->c);

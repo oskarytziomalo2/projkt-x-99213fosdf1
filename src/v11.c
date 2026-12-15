@@ -444,13 +444,13 @@ static void dropItemN(int item, int n, int dur, float x, float y) {
     while (n > 0 && item) { Slot s; memset(&s, 0, sizeof s); s.item = (uint8_t)item; s.cnt = (uint8_t)(n > IT[item].stack ? IT[item].stack : n); s.dur = (uint16_t)dur; n -= s.cnt; dropAdd(&s, x, y); }
 }
 static int canFit(const Slot *s) {
-    if (s->ench || s->lvl || IT[s->item].stack <= 1) { for (int i = 0; i < NINV; i++) if (!S.inv[i].item) return 1; return 0; }
+    if (s->ench || s->lvl || IT[s->item].stack <= 1) { for (int i = 0; i < NINV; i++) if (!INV(i).item) return 1; return 0; }
     int room = 0;
-    for (int i = 0; i < NINV; i++) { if (!S.inv[i].item) room += IT[s->item].stack; else if (S.inv[i].item == s->item && !S.inv[i].ench && !S.inv[i].lvl) room += IT[s->item].stack - S.inv[i].cnt; }
+    for (int i = 0; i < NINV; i++) { if (!INV(i).item) room += IT[s->item].stack; else if (INV(i).item == s->item && !INV(i).ench && !INV(i).lvl) room += IT[s->item].stack - INV(i).cnt; }
     return room >= s->cnt;
 }
 static void takeSlotLocal(const Slot *s) {
-    if (s->ench || s->lvl || IT[s->item].stack <= 1) { for (int i = 0; i < NINV; i++) if (!S.inv[i].item) { S.inv[i] = *s; break; } }
+    if (s->ench || s->lvl || IT[s->item].stack <= 1) { for (int i = 0; i < NINV; i++) if (!INV(i).item) { INV(i) = *s; break; } }
     else addItemDur(s->item, s->cnt, s->dur);
     char b[48]; snprintf(b, sizeof b, "+%d %s", s->cnt, IT[s->item].name); popup(S.px, S.py - 1.0f, b, 0xffffff); sfx_play(SFX_PICKUP, 0.55f, pv());
 }
@@ -537,6 +537,7 @@ static void v11Sanity(void) {
         S.skillPts = pts; setMsgC("Naprawiono uszkodzony poziom postaci - rozdaj punkty umiejętności ponownie (K).", 0xffd060);
     }
     if (S.skillPts < 0 || S.skillPts > 150) S.skillPts = 0;
+    if (S.bagLevel < 0 || S.bagLevel > 3) S.bagLevel = 0;
     if (S.xp < 0 || S.xp > 100000) S.xp = 0;
-    for (int i = 0; i < NINV; i++) if (S.inv[i].item >= I_COUNT || (S.inv[i].item && !S.inv[i].cnt)) memset(&S.inv[i], 0, sizeof S.inv[i]);
+    for (int i = 0; i < NINV; i++) if (INV(i).item >= I_COUNT || (INV(i).item && !INV(i).cnt)) memset(&INV(i), 0, sizeof INV(i));
 }

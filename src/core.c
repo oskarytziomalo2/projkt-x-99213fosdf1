@@ -13,7 +13,9 @@
 #define SW 640
 #define SH 360
 #define TS 16
-#define NINV 36
+#define NINV_MAX 63   /* 36 + up to 27 from backpacks (5.9.6) */
+#define NINV (36 + 9 * S.bagLevel)
+#define INV(i) (*((i) < 36 ? &S.inv[i] : &S.bag[(i) - 36]))
 /* 5.7.2: everything lives in sub-folders of the save directory */
 #define DIR_WORLDS "Swiaty"
 #define DIR_SET "Ustawienia"
@@ -69,7 +71,7 @@ static int lastArrow = 0;
 static Arrow arrows[96];
 typedef struct { int item; float sx, sy, ex, ey, t, dur; int slot; } Flyer;
 static Flyer flyers[24];
-static float slotFlash[NINV];
+static float slotFlash[NINV_MAX];
 static float towerT;
 static struct { int on, bite; float x, y, t, bt; } fish;
 
@@ -306,6 +308,18 @@ static void drawBellIcon(int x, int y, int s);
 static void itemIcon(int item, int x, int y, int s) {
     if (!item) return;
     if (item == I_BELL) { drawBellIcon(x, y, s); return; }
+    if (item >= I_BAG1 && item <= I_BAG3) {   /* backpacks: brown, bigger with each tier, with straps and a buckle */
+        int t = item - I_BAG1; uint32_t body = t == 0 ? 0x8a5a2e : t == 1 ? 0x7a4a26 : 0x5e3a1e, flap = t == 0 ? 0xa8743c : t == 1 ? 0x9a6434 : 0x7a4c2a, trim = t == 2 ? 0xe0b040 : 0xc8c0b0;
+        int w = 9 + t * 2, h = 10 + t, x0 = x + (16 - w) / 2 * s, y0 = y + (15 - h) * s;
+        rect(x0 - s, y0 + s, w * s + 2 * s, h * s, 0x2a1a0c);                       /* outline */
+        rect(x0, y0 + 2 * s, w * s, (h - 1) * s, body);
+        rect(x0, y0 + s, w * s, 4 * s, flap); rect(x0, y0 + 5 * s, w * s, s, 0x3a2412);
+        rect(x0 + (w / 2) * s - s, y0 + 4 * s, 2 * s, 2 * s, trim);               /* buckle */
+        rect(x0 + s, y0 + 7 * s, s, (h - 7) * s, 0x4a2c14); rect(x0 + (w - 2) * s, y0 + 7 * s, s, (h - 7) * s, 0x4a2c14);
+        rect(x0 + 2 * s, y0 - s, (w - 4) * s, s, 0x4a2c14);                        /* handle */
+        if (t == 2) { rect(x0 + 2 * s, y0 + 8 * s, (w - 4) * s, 2 * s, 0x6a4424); }
+        return;
+    }
     { int wi = wandIndex(item); if (wi >= 0) { drawWandHD(wi, x, y, s, 0); return; } }
     int id = IT[item].spr;
     if (gfxLevel >= 3) {   /* soft drop shadow under the icon */

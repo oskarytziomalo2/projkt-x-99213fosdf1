@@ -120,7 +120,7 @@ static void buildStruct(int type, int x0, int y0) {
 }
 
 static int mapExists(void) {
-    for (int i = 0; i < 36; i++) if (S.inv[i].item == I_MAP) return 1;
+    for (int i = 0; i < 36; i++) if (INV(i).item == I_MAP) return 1;
     for (int c = 0; c < MAXCHEST; c++) if (S.chest[c].used) for (int i = 0; i < 18; i++) if (S.chest[c].s[i].item == I_MAP) return 1;
     for (int g = 0; g < MAXGRAVE; g++) if (S.graves[g].used) for (int i = 0; i < 40; i++) if (S.graves[g].s[i].item == I_MAP) return 1;
     return 0;
@@ -512,7 +512,7 @@ static int addItemDur(int item, int n, int dur) {
     if (!item || n <= 0) return 0;
     int st = IT[item].stack;
     for (int pass = 0; pass < 2 && n > 0; pass++) for (int i = 0; i < NINV && n > 0; i++) {
-        Slot *s = &S.inv[i];
+        Slot *s = &INV(i);
         if (pass == 0 && st > 1 && s->item == item && s->cnt < st) {
             int k = st - s->cnt; if (k > n) k = n; s->cnt += k; n -= k; if (lastSlot < 0) lastSlot = i;
         } else if (pass == 1 && !s->item) {
@@ -523,29 +523,29 @@ static int addItemDur(int item, int n, int dur) {
     return n;
 }
 static int addItem(int item, int n) { return addItemDur(item, n, 0); }
-static int countItem(int item) { int n = 0; for (int i = 0; i < NINV; i++) if (S.inv[i].item == item) n += S.inv[i].cnt; return n; }
+static int countItem(int item) { int n = 0; for (int i = 0; i < NINV; i++) if (INV(i).item == item) n += INV(i).cnt; return n; }
 static void removeItem(int item, int n) {
-    for (int i = NINV - 1; i >= 0 && n > 0; i--) if (S.inv[i].item == item) {
-        int k = S.inv[i].cnt < n ? S.inv[i].cnt : n; S.inv[i].cnt -= k; n -= k;
-        if (!S.inv[i].cnt) { S.inv[i].item = 0; S.inv[i].dur = 0; }
+    for (int i = NINV - 1; i >= 0 && n > 0; i--) if (INV(i).item == item) {
+        int k = INV(i).cnt < n ? INV(i).cnt : n; INV(i).cnt -= k; n -= k;
+        if (!INV(i).cnt) { INV(i).item = 0; INV(i).dur = 0; }
     }
 }
-static Slot *selSlot(void) { return &S.inv[S.sel]; }
+static Slot *selSlot(void) { return &INV(S.sel); }
 static void useOne(Slot *s) { if (s->cnt) s->cnt--; if (!s->cnt) { s->item = 0; s->dur = 0; } }
 
 static void sortInventory(void) {
     /* sort bag (9..35) by item id, merging stacks; hotbar untouched */
-    Slot tmp[NINV]; int n = 0;
-    for (int i = 9; i < NINV; i++) if (S.inv[i].item) tmp[n++] = S.inv[i];
-    for (int i = 9; i < NINV; i++) memset(&S.inv[i], 0, sizeof(Slot));
+    Slot tmp[NINV_MAX]; int n = 0;
+    for (int i = 9; i < NINV; i++) if (INV(i).item) tmp[n++] = INV(i);
+    for (int i = 9; i < NINV; i++) memset(&INV(i), 0, sizeof(Slot));
     for (int a = 0; a < n; a++) for (int b = a + 1; b < n; b++) if (tmp[b].item < tmp[a].item) { Slot t = tmp[a]; tmp[a] = tmp[b]; tmp[b] = t; }
     int o = 9;
     for (int a = 0; a < n; a++) {
         Slot s = tmp[a];
-        if (o > 9 && S.inv[o - 1].item == s.item && IT[s.item].stack > 1 && S.inv[o - 1].cnt < IT[s.item].stack) {
-            int k = IT[s.item].stack - S.inv[o - 1].cnt; if (k > s.cnt) k = s.cnt; S.inv[o - 1].cnt += k; s.cnt -= k;
+        if (o > 9 && INV(o - 1).item == s.item && IT[s.item].stack > 1 && INV(o - 1).cnt < IT[s.item].stack) {
+            int k = IT[s.item].stack - INV(o - 1).cnt; if (k > s.cnt) k = s.cnt; INV(o - 1).cnt += k; s.cnt -= k;
         }
-        if (s.cnt && o < NINV) S.inv[o++] = s;
+        if (s.cnt && o < NINV) INV(o++) = s;
     }
 }
 

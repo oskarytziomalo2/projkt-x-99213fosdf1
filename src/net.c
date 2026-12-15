@@ -153,7 +153,8 @@ static int netHostDedicatedFlag(void);
 /* ---------------- player profile for joining other worlds ---------------- */
 #define MPFILE DIR_SET "/minesurvival_mp_gracz.dat"
 typedef struct { uint32_t magic; Slot inv[36]; Slot armor, acc; float hp, hunger, thirst; int quest, stat[Q_STATS]; uint8_t crafted[256]; char name[24]; uint8_t explored[800][50]; float bedX, bedY; int hasBed;
-                 int xp, level, skillPts, skill[8]; uint32_t ach[2]; int vqType, vqItem, vqNeed, vqHave, vqReward, vqVillage, riding, horseSeed; } MPProfile;
+                 int xp, level, skillPts, skill[8]; uint32_t ach[2]; int vqType, vqItem, vqNeed, vqHave, vqReward, vqVillage, riding, horseSeed;
+                 int bagLevel; Slot bag[27]; } MPProfile;   /* 5.9.6: backpack at the end; older files are just shorter */
 static void saveProfile(void) {
     static MPProfile p; memset(&p, 0, sizeof p); p.magic = MAGIC;
     memcpy(p.inv, S.inv, sizeof p.inv); p.armor = S.armor; p.acc = S.acc; p.hp = S.hp; p.hunger = S.hunger; p.thirst = S.thirst;
@@ -161,6 +162,7 @@ static void saveProfile(void) {
     p.bedX = S.bedX; p.bedY = S.bedY; p.hasBed = S.hasBed;
     p.xp = S.xp; p.level = S.level; p.skillPts = S.skillPts; memcpy(p.skill, S.skill, sizeof p.skill); memcpy(p.ach, S.ach, sizeof p.ach);
     p.vqType = S.vqType; p.vqItem = S.vqItem; p.vqNeed = S.vqNeed; p.vqHave = S.vqHave; p.vqReward = S.vqReward; p.vqVillage = S.vqVillage; p.riding = S.riding; p.horseSeed = S.horseSeed;
+    p.bagLevel = S.bagLevel; memcpy(p.bag, S.bag, sizeof p.bag);
     FILE *f = fopen(MPFILE, "wb"); if (f) { fwrite(&p, sizeof p, 1, f); fclose(f); }
 }
 #define OLDPROF(N) typedef struct { uint32_t magic; Slot inv[36]; Slot armor, acc; float hp, hunger, thirst; int quest, stat[Q_STATS]; uint8_t crafted[N]; char name[24]; uint8_t explored[800][50]; float bedX, bedY; int hasBed; \
@@ -177,6 +179,7 @@ static int loadProfile(void) {
     fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
     int ok = 0; memset(&p, 0, sizeof p);
     if (sz == (long)sizeof p) ok = fread(&p, sizeof p, 1, f) == 1 && p.magic == MAGIC;
+    else if (sz == (long)offsetof(MPProfile, bagLevel)) ok = fread(&p, sz, 1, f) == 1 && p.magic == MAGIC;   /* before 5.9.6 */
     else { CONVPROF(146) CONVPROF(156) }
     fclose(f);
     if (!ok) return 0;
@@ -185,6 +188,7 @@ static int loadProfile(void) {
     S.bedX = p.bedX; S.bedY = p.bedY; S.hasBed = p.hasBed;
     S.xp = p.xp; S.level = p.level < 1 ? 1 : p.level; S.skillPts = p.skillPts; memcpy(S.skill, p.skill, sizeof p.skill); memcpy(S.ach, p.ach, sizeof p.ach);
     S.vqType = p.vqType; S.vqItem = p.vqItem; S.vqNeed = p.vqNeed; S.vqHave = p.vqHave; S.vqReward = p.vqReward; S.vqVillage = p.vqVillage; S.riding = p.riding; S.horseSeed = p.horseSeed;
+    S.bagLevel = p.bagLevel >= 0 && p.bagLevel <= 3 ? p.bagLevel : 0; memcpy(S.bag, p.bag, sizeof S.bag);
     if (S.hp > maxHp()) S.hp = maxHp();
     return 1;
 }

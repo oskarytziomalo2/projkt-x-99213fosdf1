@@ -266,6 +266,13 @@ static void rightClick(int tx, int ty, int reach, float wx, float wy) {
     int g = reach ? S.ground[ty][tx] : -1;
     if (v9RightClick(tx, ty, reach, wx, wy)) return;
     if (reach && o == O_BELL) { v11BellClick(); return; }
+    if (item >= I_BAG1 && item <= I_BAG3) {
+        int lv = item - I_BAG1 + 1;
+        if (S.bagLevel >= lv) { setMsg("Masz już taki albo większy plecak."); return; }
+        S.bagLevel = lv; if (!S.creative) useOne(s);
+        char b[80]; snprintf(b, sizeof b, "Założono %s! Masz %d dodatkowych miejsc (E - zakładka plecaka).", IT[item].name, lv * 9);
+        setMsgC(b, 0x90ff90); sfx_play(SFX_BAG, 0.9f, 1); burst(S.px, S.py - 0.6f, 0xb08050, 14, 2); return;
+    }
     /* ---------- creatures ---------- */
     Mob *mm = mobAtMouse(wx, wy);
     if (mm && hypotf(mm->x - S.px, mm->y - S.py) < 2.8f) {
@@ -472,18 +479,18 @@ static int deathBoss = 0;
 static void die(void) {
     if (playerDeadT > 0) return;
     /* drop everything into a grave at the death spot (unless the server keeps inventories) */
-    Slot items[40]; memset(items, 0, sizeof items); int n = 0;
+    Slot items[80]; memset(items, 0, sizeof items); int n = 0;   /* up to two graves of 40 (backpacks hold more) */
     int keep = netMode != NM_NONE && netCfg.keepInv;
     if (!keep) {
-    for (int i = 0; i < 36; i++) if (S.inv[i].item) items[n++] = S.inv[i];
+    for (int i = 0; i < NINV; i++) if (INV(i).item) items[n++] = INV(i);
     if (S.armor.item) items[n++] = S.armor; if (S.acc.item) items[n++] = S.acc;
     if (held.item) items[n++] = held;
-    memset(S.inv, 0, sizeof S.inv); memset(&S.armor, 0, sizeof S.armor); memset(&S.acc, 0, sizeof S.acc); held.item = 0;
+    memset(S.inv, 0, sizeof S.inv); memset(S.bag, 0, sizeof S.bag); memset(&S.armor, 0, sizeof S.armor); memset(&S.acc, 0, sizeof S.acc); held.item = 0;
     }
     int gx = (int)S.px, gy = (int)S.py, tx, ty;
-    if (n > 0 && freeTileNear(gx, gy, &tx, &ty)) {
-        if (netMode == NM_CLIENT) netSendGrave(tx, ty, items);
-        else { int g = graveNew(tx, ty, myName); memcpy(S.graves[g].s, items, sizeof items); S.obj[ty][tx] = O_GRAVE; S.ohp[ty][tx] = 0; }
+    for (int part = 0; part < 2 && n > part * 40; part++) if (freeTileNear(gx + part, gy, &tx, &ty)) {
+        if (netMode == NM_CLIENT) { netSendGrave(tx, ty, items + part * 40); S.obj[ty][tx] = O_GRAVE; }
+        else { int g = graveNew(tx, ty, myName); memcpy(S.graves[g].s, items + part * 40, sizeof(Slot) * 40); S.obj[ty][tx] = O_GRAVE; S.ohp[ty][tx] = 0; }
     }
     if (S.riding) { S.riding = 0; if (netMode == NM_CLIENT) netMobAct(MA_HORSE, 0, S.px, S.py); else { Mob *h = spawnMob(M_HORSE, S.px, S.py); if (h) { h->tame = 1; h->seed = (uint8_t)S.horseSeed; } } }
     S.stat[ST_DEATHS]++;
