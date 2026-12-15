@@ -507,7 +507,7 @@ static void drawCraftBig(Input *in, float dt) {
 static int isBlizzard(void) { return S.rain && S.storm && seasonOf(S.day) == 3; }
 static void v13WeatherRoll(void) {   /* host / singleplayer: called whenever the rain roll happens */
     int ss = seasonOf(S.day);
-    S.fog = !S.rain && frand() < (ss == 2 ? 0.45f : ss == 0 ? 0.3f : 0.18f);
+    S.fog = !S.rain && frand() < (ss == 2 ? 0.25f : ss == 0 ? 0.15f : 0.08f); S.fogLeft = 45 + frand() * 45;   /* short: 45-90 s */
     S.wind = frand() < (S.storm ? 0.9f : ss == 2 ? 0.5f : 0.25f);
     S.windDir = (S.day & 1) ? 1 : -1;
 }
@@ -537,6 +537,7 @@ static void lightningStrike(float x, float y) {
 }
 static void v13WeatherTick(float dt) {
     if (netMode == NM_CLIENT) return;
+    if (S.fog) { S.fogLeft -= dt; if (S.fogLeft <= 0) S.fog = 0; }
     if (!(S.rain && S.storm) || seasonOf(S.day) == 3) { S.strikeT = 6; return; }
     S.strikeT -= dt;
     if (S.strikeT > 0) return;
@@ -578,15 +579,23 @@ static void drawWeatherExtra(void) {
             else { uint32_t c = ssn == 2 ? ((h >> 4) & 1 ? 0xd86a20 : 0xe0b030) : ssn == 3 ? 0xffffff : ((h >> 4) & 1 ? 0x6cc24a : 0x3f9b3a); rect(x, y, 2, 1, c); px(x + (int)S.windDir, y + 1, mixc(c, 0, 60)); }
         }
     }
-    if (S.fog && optFog) {   /* fog: thicker the further from the player */
-        float L = lightLevel(); uint32_t fc = mixc(0x30343c, 0xc8ccd0, (int)(L * 255));
+    /* fog: soft drifting banks that fade in and out, thin near the player */
+    static float fogAmt = 0; fogAmt += ((S.fog ? 1.f : 0.f) - fogAmt) * clampf(0.4f * (1.0f / 60), 0, 1);
+    if (fogAmt > 0.02f && optFog) {
+        float L = lightLevel(); uint32_t fc = mixc(0x40464e, 0xd8dce0, (int)(L * 255));
         int cx = (int)(S.px * TS - camx), cy = (int)(S.py * TS - camy) - 6;
-        for (int y = 0; y < SH; y += 2) for (int x = 0; x < SW; x += 2) {
-            float dx = (x - cx) * 0.8f, dy = y - cy; float d = sqrtf(dx * dx + dy * dy);
-            int a = (int)clampf((d - 40) * 1.4f, 0, 205);
-            float wv = sinf(x * 0.02f + gtime * 0.3f) * cosf(y * 0.03f - gtime * 0.2f); a += (int)(wv * 18); if (a <= 0) continue; if (a > 215) a = 215;
-            for (int b = 0; b < 2; b++) for (int q = 0; q < 2; q++) { int X = x + q, Y = y + b; if (X < SW && Y < SH) FB[Y * SW + X] = mixc(FB[Y * SW + X], fc, a); }
+        enum { G = 8 }; static uint8_t A[SH / G + 2][SW / G + 2];
+        float wx0 = camx / TS, wy0 = camy / TS, drift = gtime * 0.25f * (S.windDir ? S.windDir : 1);
+        for (int j = 0; j <= SH / G + 1; j++) for (int i = 0; i <= SW / G + 1; i++) {
+            float x = i * G, y = j * G, dx = (x - cx) * 0.8f, dy = y - cy, d = sqrtf(dx * dx + dy * dy);
+            float n = fbm((wx0 + x / TS) * 0.09f + drift, (wy0 + y / TS) * 0.09f, 4242);   /* banks of fog */
+            float a = clampf((d - 55) / 170, 0, 1) * (0.45f + n * 0.75f);
+            A[j][i] = (uint8_t)(clampf(a, 0, 1) * 150 * fogAmt);
         }
+        for (int y = 0; y < SH; y++) { int j = y / G; float fy = (y % G) / (float)G;
+            for (int x = 0; x < SW; x++) { int i = x / G; float fx = (x % G) / (float)G;
+                float a = (A[j][i] * (1 - fx) + A[j][i + 1] * fx) * (1 - fy) + (A[j + 1][i] * (1 - fx) + A[j + 1][i + 1] * fx) * fy;
+                if (a >= 1) FB[y * SW + x] = mixc(FB[y * SW + x], fc, (int)a); } }
     }
 }
 static const char *weatherLabel(void) {

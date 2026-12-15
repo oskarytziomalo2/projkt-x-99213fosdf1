@@ -50,7 +50,7 @@ int main(void) {
     /* keybind panel */
     mode = MODE_PAUSE; kbPanel = 1; step(2); shot("09_keys"); kbPanel = 0; mode = MODE_PLAY;
     /* weather */
-    S.fog = 1; S.wind = 1; S.windDir = 1; S.rain = 0; step(5); shot("10_fog");
+    S.fog = 1; S.fogLeft = 999; S.wind = 1; S.windDir = 1; S.rain = 0; step(400); shot("10_fog");
     S.fog = 0; S.day = 3 * 7 * 0 + 20; printf("season=%d\n", seasonOf(S.day));
     S.rain = 1; S.storm = 1; step(3); shot("11_weather");
     for (int k = 0; k < 5; k++) lightningStrike(S.px + 3 + k, S.py - 2);

@@ -823,8 +823,8 @@ typedef struct {
     int tutStep, tutDone;   /* 6.0.4: beginner tasks */
     /* 6.2 (all zero in older saves) */
     int hardcore, fog, wind, abyssGen, abyssBoss, horseShoe, horseArmor, lastWeatherSeason;
-    float windDir, fishRec[8], strikeT;
-    int reserved5[32];
+    float windDir, fishRec[8], strikeT, fogLeft;
+    int reserved5[31];
 } State;
 #include "state_v7.h"
 static State S;
