@@ -520,7 +520,12 @@ static void dropHeld(int all) {
 /* 5.9.1: guard against broken numbers (a corrupted network message could set them) */
 static void v11Sanity(void) {
     if (!isfinite(S.px) || !isfinite(S.py) || !inW((int)S.px, (int)S.py)) { S.px = S.spawnX; S.py = S.spawnY; if (!inW((int)S.px, (int)S.py)) { S.px = WW / 2 + 0.5f; S.py = SURF / 2 + 0.5f; } }
-    for (int k = 0; k < NSK; k++) if (S.skill[k] < 0 || S.skill[k] > 5) S.skill[k] = S.skill[k] < 0 ? 0 : 5;
+    { int bad = 0; for (int k = 0; k < NSK; k++) if (S.skill[k] < 0 || S.skill[k] > 5) bad = 1;
+      if (bad && S.level >= 1 && S.level <= 99) {   /* skills above the maximum: reset them and give the points back */
+          int pts = 0; for (int l = 2; l <= S.level; l++) pts += 1 + (l % 5 == 0);
+          for (int k = 0; k < NSK; k++) S.skill[k] = 0;
+          S.skillPts = pts; setMsgC("Naprawiono uszkodzone umiejętności - rozdaj punkty ponownie (K).", 0xffd060);
+      } }
     if (!isfinite(S.hp) || S.hp > maxHp()) S.hp = maxHp();
     if (!isfinite(S.hunger) || S.hunger > 100) S.hunger = 100; if (!isfinite(S.thirst) || S.thirst > 100) S.thirst = 100;
     if (S.level < 1 || S.level > 99) {
