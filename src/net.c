@@ -180,9 +180,10 @@ static int profUnpack(const uint8_t *b, int len, MPProfile *p) {
     memset(p, 0, sizeof *p); memcpy(p, tmp, sz < (int)sizeof(MPProfile) ? sz : (int)sizeof(MPProfile)); free(tmp);
     return p->magic == MAGIC;
 }
+static void profLocalSave(const MPProfile *p);
 static void saveProfile(void) {
-    if (netMode != NM_CLIENT || !netWorldReady) return;
-    static MPProfile p; profileFromS(&p);
+    if (netMode != NM_CLIENT || !netWorldReady || !profileReady) return;
+    static MPProfile p; profileFromS(&p); profLocalSave(&p);
     int n; uint8_t *b = profPack(&p, &n);
     WBuf w; wb_init(&w, MSG_PROFSAVE); wb_put(&w, b, n); netSendTo(0, &w, 1); free(b);
 }
@@ -192,15 +193,73 @@ static void profilePath(const char *name, char *out, int n) {
     char dir[110]; snprintf(dir, sizeof dir, "%s_gracze", base); MKDIR(dir);
     snprintf(out, n, "%s/%s.dat", dir, safe);
 }
-static void hostSaveProfile(int pid, const uint8_t *data, int len) {
-    MPProfile p; if (pid <= 0 || pid >= MAXP || !profUnpack(data, len, &p)) return;
-    char path[160]; profilePath(NP[pid].name, path, sizeof path);
-    char tmp[170]; snprintf(tmp, sizeof tmp, "%s.tmp", path);
-    FILE *f = fopen(tmp, "wb"); if (!f) return; int ok = fwrite(&p, sizeof p, 1, f) == 1; if (fclose(f) != 0) ok = 0;
+static void profileToS(const MPProfile *pp);
+static int loadProfile(void);
+static void profilePathU(const char *name, const uint32_t *uid, char *out, int n) {
+    profilePath(name, out, n);
+    if (uid && (uid[0] || uid[1])) { char *dot = strrchr(out, '.'); if (dot) snprintf(dot, n - (int)(dot - out), "_%08x%08x.dat", uid[0], uid[1]); }
+}
+static int profEmpty(const MPProfile *p) {
+    for (int i = 0; i < 36; i++) if (p->inv[i].item) return 0;
+    for (int i = 0; i < 27; i++) if (p->bag[i].item) return 0;
+    return !p->armor.item && !p->acc.item && p->level <= 1;
+}
+/* a player's things used to sit in "<name>.dat"; give that file to its owner once - unless the name is the shared default
+   or someone with the same name is playing right now (then we cannot know whose it is) */
+static void profileAdoptLegacy(int pid, const char *path) {
+    FILE *f = fopen(path, "rb"); if (f) { fclose(f); return; }
+    if (!NP[pid].uid[0] && !NP[pid].uid[1]) return;
+    if (!strcmp(NP[pid].name, "Gracz")) return;
+    for (int i = 1; i < MAXP; i++) if (i != pid && NP[i].active && !strcmp(NP[i].name, NP[pid].name)) return;
+    char old[160]; profilePath(NP[pid].name, old, sizeof old);
+    rename(old, path);
+}
+static void profLocalPath(char *out, int n) {
+    char safe[40]; int k = 0; for (const char *c = S.worldName; *c && k < 30; c++) { unsigned char ch = (unsigned char)*c; safe[k++] = isalnum(ch) ? (char)ch : '_'; } safe[k] = 0;
+    MKDIR(DIR_SET "/kopie_multiplayer");
+    snprintf(out, n, DIR_SET "/kopie_multiplayer/swiat_%08x_%s.dat", S.worldSeed, safe);
+}
+static void profLocalSave(const MPProfile *p) {
+    /* written even when empty (after a death the things are in the grave - restoring them would duplicate them) */
+    char path[160], tmp[170]; profLocalPath(path, sizeof path); snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    FILE *f = fopen(tmp, "wb"); if (!f) return; int ok = fwrite(p, sizeof *p, 1, f) == 1; if (fclose(f) != 0) ok = 0;
     if (ok) { remove(path); rename(tmp, path); } else remove(tmp);
 }
+static int profLocalRestore(void) {
+    char path[160]; profLocalPath(path, sizeof path);
+    static MPProfile p; FILE *f = fopen(path, "rb"); if (!f) return 0;
+    int ok = fread(&p, sizeof p, 1, f) == 1 && p.magic == MAGIC; fclose(f);
+    if (!ok || profEmpty(&p)) return 0;
+    profileToS(&p); return 1;
+}
+/* 6.1 moved the old shared file aside; a player who lost their things in 6.1 gets that copy back once */
+static int profStaryRestore(void) {
+    const char *old = DIR_SET "/minesurvival_mp_gracz_stary.dat";
+    FILE *f = fopen(old, "rb"); if (!f) return 0; fclose(f);
+    FILE *g = fopen(MPFILE, "rb"); if (g) { fclose(g); return 0; }
+    if (rename(old, MPFILE) != 0) return 0;
+    int ok = loadProfile();
+    const char *used = DIR_SET "/minesurvival_mp_gracz_stary_uzyty.dat"; remove(used); rename(MPFILE, used);
+    return ok;
+}
+static void uidInit(void) {
+    FILE *f = fopen(DIR_SET "/gracz_id.txt", "r");
+    if (f) { unsigned a = 0, b = 0; if (fscanf(f, "%x %x", &a, &b) == 2) { myUid[0] = a; myUid[1] = b; } fclose(f); }
+    if (myUid[0] || myUid[1]) return;
+    uint32_t t = (uint32_t)time(NULL); myUid[0] = (uint32_t)rand() ^ (t * 2654435761u) ^ ((uint32_t)rand() << 16); myUid[1] = ((uint32_t)rand() << 15) ^ (uint32_t)rand() ^ (uint32_t)(size_t)&t ^ (t >> 7);
+    if (!myUid[0] && !myUid[1]) myUid[1] = 1;
+    f = fopen(DIR_SET "/gracz_id.txt", "w"); if (f) { fprintf(f, "%08x %08x\n", myUid[0], myUid[1]); fclose(f); }
+}
+static void hostSaveProfile(int pid, const uint8_t *data, int len) {
+    MPProfile p; if (pid <= 0 || pid >= MAXP || !profUnpack(data, len, &p)) return;
+    char path[160]; profilePathU(NP[pid].name, NP[pid].uid, path, sizeof path);
+    char tmp[170]; snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    FILE *f = fopen(tmp, "wb"); if (!f) return; int ok = fwrite(&p, sizeof p, 1, f) == 1; if (fclose(f) != 0) ok = 0;
+    if (ok) { char bak[176]; snprintf(bak, sizeof bak, "%s.kopia", path); remove(bak); rename(path, bak); rename(tmp, path); } else remove(tmp);
+}
 static void hostSendProfile(int pid) {
-    char path[160]; profilePath(NP[pid].name, path, sizeof path);
+    char path[160]; profilePathU(NP[pid].name, NP[pid].uid, path, sizeof path);
+    profileAdoptLegacy(pid, path);
     static MPProfile p; memset(&p, 0, sizeof p); int has = 0;
     FILE *f = fopen(path, "rb");
     if (f) { fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET); if (sz > 0 && sz <= (long)sizeof p) has = fread(&p, sz, 1, f) == 1 && p.magic == MAGIC; fclose(f); }
@@ -250,7 +309,7 @@ static int netHostDedicated = 0;
 static int netHostDedicatedFlag(void) { return netHostDedicated; }
 static void netReset(void) {
     netHostDedicated = 0; netCfg = srvCfg; netCfg.mapMarkers = 1; netCfg.farPlayers = 1; netCfg.keepInv = 0;
-    memset(NP, 0, sizeof NP); netConnecting = 0; netWorldReady = 0; netHostConn = -1; netHostKind = PK_NONE; netHostSid = 0;
+    memset(NP, 0, sizeof NP); netConnecting = 0; netWorldReady = 0; profileReady = 0; netHostConn = -1; netHostKind = PK_NONE; netHostSid = 0;
     free(netWorldBuf); netWorldBuf = 0; netWorldLen = netWorldGot = 0; chestWaitX = chestWaitY = -1;
 }
 static void netStop(int sendBye) {
@@ -277,7 +336,7 @@ static void netSendCfg(int pid) {
 }
 static int netPlayerCount(void) { int c = 0; for (int i = 0; i < MAXP; i++) if (NP[i].active) c++; return c; }
 static void netSendHello(void) {
-    WBuf b; wb_init(&b, MSG_HELLO); wb_u8(&b, NET_VER); wb_put(&b, myName, 24); wb_u8(&b, skinShirt); wb_u8(&b, skinHair); wb_u8(&b, skinSkin); netSendTo(0, &b, 1);
+    WBuf b; wb_init(&b, MSG_HELLO); wb_u8(&b, NET_VER); wb_put(&b, myName, 24); wb_u8(&b, skinShirt); wb_u8(&b, skinHair); wb_u8(&b, skinSkin); wb_i32(&b, (int)myUid[0]); wb_i32(&b, (int)myUid[1]); netSendTo(0, &b, 1);
 }
 static int netJoinTcp(const char *ip) {
     netReset(); netMode = NM_CLIENT; netConnecting = 1; netError[0] = 0;
@@ -323,11 +382,11 @@ static void netSendPState(void) {
     if (netMode == NM_CLIENT) {
         wb_u8(&b, 1); wb_u8(&b, myId); wb_f32(&b, S.px); wb_f32(&b, S.py); wb_u8(&b, S.face); wb_u8(&b, walkT > 0 ? ((int)walkT & 1) + 1 : 0);
         wb_u8(&b, selSlot()->item); wb_u8(&b, S.armor.item); wb_u8(&b, playerDeadT > 0 ? 0 : (int)clampf(S.hp * 100 / maxHp(), 1, 100));
-        wb_u8(&b, (playerOnWater() && !S.riding ? 1 : 0) | (S.riding ? 2 : 0)); wb_u8(&b, S.level); wb_u8(&b, S.armor.ench); wb_u16(&b, myPing);
+        wb_u8(&b, (playerOnWater() && !S.riding ? 1 : 0) | (S.riding ? 2 : 0) | (sitting ? 4 : 0)); wb_u8(&b, S.level); wb_u8(&b, S.armor.ench); wb_u16(&b, myPing);
         netSendTo(0, &b, 0);
     } else {
         if (!dedicated) { NP[0].x = S.px; NP[0].y = S.py; } NP[0].face = S.face; NP[0].walk = walkT > 0 ? ((int)walkT & 1) + 1 : 0; NP[0].held = selSlot()->item; NP[0].armor = S.armor.item; NP[0].hp = playerDeadT > 0 ? 0 : (int)clampf(S.hp * 100 / maxHp(), 1, 100);
-        NP[0].pflags = (playerOnWater() && !S.riding ? 1 : 0) | (S.riding ? 2 : 0); NP[0].level = S.level; NP[0].armorEnch = S.armor.ench;
+        NP[0].pflags = (playerOnWater() && !S.riding ? 1 : 0) | (S.riding ? 2 : 0) | (sitting ? 4 : 0); NP[0].level = S.level; NP[0].armorEnch = S.armor.ench;
         int n = 0; for (int i = 0; i < MAXP; i++) if (NP[i].active) n++;
         wb_u8(&b, n);
         for (int i = 0; i < MAXP; i++) if (NP[i].active) {
@@ -343,7 +402,7 @@ static void netSendMobs(void) {
     int chunks = (n + 59) / 60; if (chunks == 0) chunks = 1;
     for (int c = 0; c < chunks; c++) {
         WBuf b; wb_init(&b, MSG_MOBS);
-        wb_u8(&b, c); wb_u8(&b, c == chunks - 1); wb_f32(&b, S.time); wb_i32(&b, S.day); wb_u8(&b, S.rain | (S.storm << 1) | (lightningT > 0.3f ? 4 : 0) | (S.pvp ? 8 : 0) | (S.raidOn ? 16 : 0) | (S.creative ? 32 : 0)); wb_u8(&b, S.braidOn ? S.braidWave : 0);
+        wb_u8(&b, c); wb_u8(&b, c == chunks - 1); wb_f32(&b, S.time); wb_i32(&b, S.day); wb_u8(&b, S.rain | (S.storm << 1) | (lightningT > 0.3f ? 4 : 0) | (S.pvp ? 8 : 0) | (S.raidOn ? 16 : 0) | (S.creative ? 32 : 0) | (S.fog ? 64 : 0) | (S.wind ? 128 : 0)); wb_u8(&b, S.braidOn ? S.braidWave : 0);
         int from = c * 60, to = from + 60 > n ? n : from + 60;
         wb_u8(&b, to - from);
         for (int k = from; k < to; k++) {
@@ -500,6 +559,8 @@ static void netHandle(int from, int kind, int conn, uint64_t sid, const uint8_t 
             NetPlayer *p = &NP[from]; memset(p, 0, sizeof *p);
             p->active = 1; p->kind = kind; p->conn = conn; p->sid = sid; p->lastSeen = netTime; p->hp = 100;
             snprintf(p->name, 24, "%s", nm[0] ? nm : "Gracz");
+            if (r.p + 8 <= r.n) { p->uid[0] = (uint32_t)rb_i32(&r); p->uid[1] = (uint32_t)rb_i32(&r); }
+            if (p->sid && !p->uid[0] && !p->uid[1]) { p->uid[0] = (uint32_t)(p->sid >> 32); p->uid[1] = (uint32_t)p->sid; }
             float sx0 = dedicated ? S.spawnX : S.px + 1, sy0 = dedicated ? S.spawnY : S.py;
             p->x = p->tx = sx0; p->y = p->ty = sy0; p->skin[0] = sk0; p->skin[1] = sk1; p->skin[2] = sk2; p->level = 1;
             int len; uint8_t *snap = buildWorldSnapshot(&len);
@@ -630,6 +691,7 @@ static void netHandle(int from, int kind, int conn, uint64_t sid, const uint8_t 
         free(netWorldBuf); netWorldBuf = 0;
         S.px = px0; S.py = py0; S.hp = 100; S.hunger = 100; S.thirst = 100; S.temp = 80; S.magic = MAGIC;
         S.level = 1;   /* the player's data for this world comes from the host (MSG_PROFILE) */
+        profileReady = 0;
         netConnecting = 0; netWorldReady = 1; mode = MODE_PLAY; held.item = 0;
         chatAdd("Połączono! T - czat", 0x90ff90);
         break; }
@@ -648,7 +710,7 @@ static void netHandle(int from, int kind, int conn, uint64_t sid, const uint8_t 
         static uint8_t seen[MAXMOB];
         int chunk = rb_u8(&r), last = rb_u8(&r); float t = rb_f32(&r); int day = rb_i32(&r), wx = rb_u8(&r);
         if (fabsf(t - S.time) > 0.002f && fabsf(t - S.time) < 0.9f) S.time = t; else if (fabsf(t - S.time) >= 0.9f) S.time = t;
-        S.day = day; S.rain = wx & 1; S.storm = (wx >> 1) & 1; if (wx & 4) { lightningT = 0.35f; thunderDelay = 0.6f; } S.pvp = (wx >> 3) & 1; S.raidOn = (wx >> 4) & 1; S.creative = (wx >> 5) & 1;
+        S.day = day; S.rain = wx & 1; S.storm = (wx >> 1) & 1; if (wx & 4) { lightningT = 0.35f; thunderDelay = 0.6f; } S.pvp = (wx >> 3) & 1; S.raidOn = (wx >> 4) & 1; S.creative = (wx >> 5) & 1; S.fog = (wx >> 6) & 1; S.wind = (wx >> 7) & 1; S.windDir = (S.day & 1) ? 1 : -1;
         { int bw = rb_u8(&r); S.braidOn = bw != 0; S.braidWave = bw; }
         if (chunk == 0) memset(seen, 0, sizeof seen);
         int cnt = rb_u8(&r);
@@ -702,13 +764,17 @@ static void netHandle(int from, int kind, int conn, uint64_t sid, const uint8_t 
     case MSG_DROPS: dropRecvList(&r); break;
     case MSG_PROFILE: {
         int has = rb_u8(&r); static MPProfile pr;
-        if (has && profUnpack(d + r.p, n - r.p, &pr)) { profileToS(&pr); chatAdd("Wczytano twoje rzeczy z tego świata.", 0x90e0ff); }
+        int got = has && profUnpack(d + r.p, n - r.p, &pr);
+        if (got && !profEmpty(&pr)) { profileToS(&pr); chatAdd("Wczytano twoje rzeczy z tego świata.", 0x90e0ff); }
+        else if (profLocalRestore()) chatAdd("Odzyskano twoje rzeczy z kopii zapisanej na twoim komputerze.", 0x90ff90);
+        else if (got) { profileToS(&pr); chatAdd("Wczytano twoje rzeczy z tego świata.", 0x90e0ff); }
+        else if (profStaryRestore()) chatAdd("Odzyskano twoje rzeczy sprzed aktualizacji 6.1.", 0x90ff90);
         else if (loadProfile()) {   /* first time after the update: bring the old shared profile here once, then retire it */
             char old[96]; snprintf(old, sizeof old, DIR_SET "/minesurvival_mp_gracz_stary.dat"); remove(old); rename(MPFILE, old);
             chatAdd("Przeniesiono twoje stare rzeczy z multiplayera do tego świata.", 0x90e0ff);
         } else chatAdd("Nowy gracz w tym świecie - powodzenia!", 0x90e0ff);
         S.hp = S.hp > 0 ? S.hp : maxHp(); if (S.hunger <= 0) S.hunger = 100; if (S.thirst <= 0) S.thirst = 100;
-        saveProfile();
+        profileReady = 1; saveProfile();
         break; }
     case MSG_CHESTNAME: netRecvChestName(&r, 0); break;
     case MSG_RTTR: { float t = rb_f32(&r); int ms = (int)((netTime - t) * 1000); if (ms >= 0 && ms < 60000) myPing = myPing ? (myPing * 2 + ms) / 3 : ms; break; }
@@ -770,7 +836,7 @@ static void netTick(float dt) {
     if (netSendT <= 0) { netSendT = 0.05f; netSendPState(); }
     if (netMode == NM_HOST && netMobT <= 0) { netMobT = 0.08f; int any = 0; for (int i = 1; i < MAXP; i++) any |= NP[i].active; if (any) netSendMobs(); }
     if (netTileT <= 0) { netTileT = 0.1f; netSendTiles(); }
-    if (netMode == NM_CLIENT) { static float pt; pt += dt; if (pt > 30) { pt = 0; saveProfile(); } }
+    if (netMode == NM_CLIENT) { static float pt; if (!profileReady) pt = 0; pt += dt; if (pt > 30) { pt = 0; saveProfile(); } }
 }
 
 /* draw other players */
@@ -782,7 +848,8 @@ static void drawRemotePlayer(int id, int icx, int icy) {
     int sx = (int)(p->x * TS) - icx - 8, sy = (int)(p->y * TS) - icy - 13;
     if (sx < -20 || sy < -30 || sx > SW + 20 || sy > SH + 20) return;
     ellipseA(sx + 8, sy + 13, 5, 2, 0, 90);
-    if (p->pflags & 2) { drawMount(sx + 8, sy + 16, 1, p->face, 0, frame); sy -= 7; }
+    if (p->pflags & 4) sy += 3;
+    else if (p->pflags & 2) { drawMount(sx + 8, sy + 16, 1, p->face, 0, frame); sy -= 7; }
     else if (p->pflags & 1) { drawMount(sx + 8, sy + 15, 0, p->face, 0, 0); sy += 2; }
     drawChar(id2, sx, sy, 1, p->face == 2, p->skin[0], p->skin[1], p->skin[2], 0, 0);
     if (p->armor) { uint32_t ac = itemHead(p->armor); for (int j = 6; j <= 10; j++) for (int i = 4; i <= 11; i++) { int X = sx + i, Y = sy + j; if ((unsigned)X < SW && (unsigned)Y < SH) FB[Y * SW + X] = mixc(FB[Y * SW + X], ac, 90); } }
@@ -821,5 +888,5 @@ static void drawRemoteTags(void) {
 static void netSendPInfoSkin(void) {
     if (netMode == NM_HOST) { netSendPInfo(); return; }
     if (netMode != NM_CLIENT) return;
-    WBuf b; wb_init(&b, MSG_PINFO); wb_u8(&b, skinShirt); wb_u8(&b, skinHair); wb_u8(&b, skinSkin); netSendTo(0, &b, 1);
+    WBuf b; wb_init(&b, MSG_PINFO); wb_u8(&b, skinShirt); wb_u8(&b, skinHair); wb_u8(&b, skinSkin); wb_i32(&b, (int)myUid[0]); wb_i32(&b, (int)myUid[1]); netSendTo(0, &b, 1);
 }

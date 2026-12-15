@@ -410,6 +410,7 @@ static void genRegion(int rx, int ry) {
     genTerrain(seed);
     genStructs(seed);
     genExtrasRegion(seed);
+    if (rx == 0 && ry == 0) carveAbyss();   /* 6.2 */
     S.regionGen[ry][rx] = 1;
 }
 static void genWorld(uint32_t seed) {

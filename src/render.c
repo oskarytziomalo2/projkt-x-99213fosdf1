@@ -41,6 +41,7 @@ static void drawMount(int x, int y, int horse, int face, int seed, int frame) {
 }
 
 static void drawMob(Mob *m, int icx, int icy) {
+    if (drawAbyssLord(m, icx, icy)) return;
     if (m->flags & MF_BABY) { v9DrawBaby(m, icx, icy); return; }
     if (drawBossHD(m, icx, icy)) return;
     const MobInfo *I = &MI[m->type]; int s = I->scale;
@@ -63,6 +64,7 @@ static void drawMob(Mob *m, int icx, int icy) {
     uint32_t tint = 0; int ta = 0;
     if (m->burn > 0) { tint = 0xff6020; ta = 70; } else if (m->slow > 0) { tint = 0x80c0ff; ta = 90; }
     if (m->type == M_HORSE && (m->seed & 1)) { tint = 0x3a2414; ta = 110; }
+    if (m->type == M_DEMON) { tint = 0xe02010; ta = 150; } else if (m->type == M_SHADE) { tint = 0x30104a; ta = 170; }
     v11EliteDrawUnder(m, sx, sy, w, h);
     if (eliteOf(m) && !ta) { tint = ELCOL[eliteOf(m)]; ta = 55; }
     sprEx(id, sx, sy, s, flip, 0, 0, m->hurt > 0 ? 200 : ta, m->hurt > 0 ? 0xffffff : tint);
@@ -95,7 +97,8 @@ static void drawPlayer(int icx, int icy) {
     int flip = S.face == 2;
     int sx = (int)(S.px * TS) - icx - 8, sy = (int)(S.py * TS) - icy - 13;
     ellipseA(sx + 8, sy + 13, 5, 2, 0, 90);
-    if (S.riding) { drawMount(sx + 8, sy + 16, 1, S.face, S.horseSeed, frame); sy -= 7; }
+    if (sitting) { sy += 3; }
+    else if (S.riding) { drawMount(sx + 8, sy + 16, 1, S.face, S.horseSeed, frame); sy -= 7; }
     else if (playerOnWater() && countItem(I_SHIP) > 0) { int fl = S.face == 2; sprEx(SPR_I_SHIP, sx + 8 - 16, sy + 15 - 22 + (int)(sinf(gtime * 2) * 1.2f), 2, fl, 0, 0, 0, 0); sy += 1; }
     else if (playerOnWater() && countItem(I_BOAT) > 0) { drawMount(sx + 8, sy + 15, 0, S.face, 0, 0); sy += 2; }
     Slot *s = selSlot();
@@ -191,6 +194,7 @@ static void drawWorldBase(void) {
             }
             id = v9ObjSprite(o, tx, ty, id);
             if (id < 0) { v9ObjFx(o, sx, sy, tx, ty); continue; }
+            if (drawFurnObj(o, tx, ty, sx, sy)) continue;
             int h = SPRH[id];
             if (ty >= CAVE0 && (isOreRock(o) && o != O_STALAG)) { sprEx(SPR_CAVEROCK, sx, sy, 1, 0, 0, 0, 0, 0); }
             if (isTree(o) || isOreRock(o) || o == O_BUSH || o == O_BUSHE || o == O_CACTUS || o == O_BIGSHROOM || o == O_PUMPKIN || o == O_BAMBOO)
@@ -263,6 +267,7 @@ static void drawWorldBase(void) {
         int sx = (int)(parts[i].x * TS) - icx, sy = (int)(parts[i].y * TS) - icy;
         rect(sx, sy, 2, 2, parts[i].c);
     }
+    drawSeatFront(icx, icy); drawPlacePreview(icx, icy); drawMeteorMarks(icx, icy); drawPetTags(icx, icy);
     gfxAfterWorld(icx, icy);
 }
 
@@ -553,6 +558,7 @@ static void drawHUD(Input *in) {
     char b[64];
     panel(SW - 112, 4, 108, 44, 0x2a2620);
     snprintf(b, 64, "Dzień %d", S.day); text(b, SW - 106, 8, 0xffffff);
+    if (S.hardcore) { int w = textLen("HARDCORE") + 8; rect(SW / 2 - w / 2, 2, w, 11, 0x5a1010); textC("HARDCORE", SW / 2, 3, 1, 0xff8080); }
     if (S.py < SURF) text(SEASON[seasonOf(S.day)], SW - 106, 33, SEASONC[seasonOf(S.day)]); else text("Jaskinia", SW - 106, 33, 0xc0a0ff);
     int night = isNight();
     textR(night ? "Noc" : (S.time > 0.6f ? "Zmierzch" : "Dzień"), SW - 8, 8, night ? 0x9ab0ff : 0xffe080);
@@ -560,7 +566,8 @@ static void drawHUD(Input *in) {
     rect(SW - 106 + (int)(96 * 0.68f), 24, (int)(96 * 0.28f), 5, 0x283a78);
     rect(SW - 106, 24, (int)(96 * 0.68f), 5, 0x5a8a3a);
     rect(SW - 106 + (int)(96 * S.time) - 1, 21, 3, 11, 0xffffff);
-    if (S.rain && S.py < SURF) textR(biomeAtPlayer() == G_SNOW || seasonOf(S.day) == 3 ? "Śnieg" : S.storm ? "Burza" : "Deszcz", SW - 8, 33, 0xa0c8ff);
+    if (weatherLabel() && !(S.rain && !isBlizzard())) textR(weatherLabel(), SW - 8, 33, 0xd0e0f0);
+    else if (S.rain && S.py < SURF) textR(biomeAtPlayer() == G_SNOW || seasonOf(S.day) == 3 ? "Śnieg" : S.storm ? "Burza" : "Deszcz", SW - 8, 33, 0xa0c8ff);
     /* minimap (needs the map item) */
     int mmShown = countItem(I_MAP) > 0 && minimapOn;
     if (mmShown) drawMinimap(SW - 74, 56, 34);

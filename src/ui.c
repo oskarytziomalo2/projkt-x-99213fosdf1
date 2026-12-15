@@ -143,6 +143,27 @@ static int recipesIn(int cat, int *out) { int n = 0; for (int r = 0; r < NRC; r+
 
 #define GRID_Y 74
 #define DET_Y 194
+static void craftProgress(float dt, int fx, int fy, int bx, int by) {
+    if (craftLeft > 0 && craftR >= 0) {
+        const Recipe *C = &RC[craftR];
+        if (!canCraft(C)) { craftLeft = 0; craftR = -1; setMsgC("Brakuje składników!", 0xff8080); }
+        else {
+            craftT += dt * (craftTotal > 1 ? 1.6f : 1);
+            if (craftT >= C->time) {
+                for (int k = 0; k < 4; k++) if (C->in[k][0]) removeItem(C->in[k][0], C->in[k][1]);
+                for (int k = 0; k < 4; k++) if (C->in[k][0] == I_BUCKET_M || C->in[k][0] == I_BUCKET_W) addItem(I_BUCKET, C->in[k][1]);
+                int left = addItem(C->out, C->n);
+                S.crafted[C->out] = 1; S.stat[ST_CRAFTS]++; gainXP(IT[C->out].tool ? 3 : 1, S.px, S.py);
+                int sx, sy;
+                if (left) { dropItemN(C->out, left, 0, S.px, S.py); setMsgC("Plecak pełny - przedmiot leży na ziemi.", 0xffb080); }
+                else if (fx >= 0 && slotXY(lastSlot, &sx, &sy)) { for (int f = 0; f < 24; f++) if (flyers[f].t <= 0) { flyers[f] = (Flyer){C->out, fx, fy, sx + 4, sy + 4, 0.5f, 0.5f, lastSlot}; break; } }
+                uburst(bx, by, 0xffe060, 16); uburst(bx, by, 0x90ff90, 8); sfx_play(SFX_CRAFT, 0.9f, 1);
+                craftDone = 0.4f;
+                craftLeft--; craftT = 0; if (!craftLeft) craftR = -1;
+            }
+        }
+    }
+}
 static void drawCrafting(Input *in, float dt) {
     int list[32];
     if (catSelPending >= 0) { catSel = catSelPending; catSelPending = -1; int m = recipesIn(catSel, list); recSel = m ? list[0] : 0; }
@@ -239,25 +260,7 @@ static void drawCrafting(Input *in, float dt) {
         if (!ok) text(!hasMats(R) ? "Brakuje składników." : "Podejdź do stacji, aby wytworzyć.", 310, by + 32, 0xff9080);
         else { snprintf(b, 96, "Możesz zrobić: %d", mx); text(b, 310, by + 32, 0x90ff90); }
     }
-    if (craftLeft > 0 && craftR >= 0) {
-        const Recipe *C = &RC[craftR];
-        if (!canCraft(C)) { craftLeft = 0; craftR = -1; setMsgC("Brakuje składników!", 0xff8080); }
-        else {
-            craftT += dt * (craftTotal > 1 ? 1.6f : 1);
-            if (craftT >= C->time) {
-                for (int k = 0; k < 4; k++) if (C->in[k][0]) removeItem(C->in[k][0], C->in[k][1]);
-                for (int k = 0; k < 4; k++) if (C->in[k][0] == I_BUCKET_M || C->in[k][0] == I_BUCKET_W) addItem(I_BUCKET, C->in[k][1]);
-                int left = addItem(C->out, C->n);
-                S.crafted[C->out] = 1; S.stat[ST_CRAFTS]++; gainXP(IT[C->out].tool ? 3 : 1, S.px, S.py);
-                int sx, sy;
-                if (left) setMsgC("Ekwipunek pełny!", 0xff8080);
-                else if (slotXY(lastSlot, &sx, &sy)) { for (int f = 0; f < 24; f++) if (flyers[f].t <= 0) { flyers[f] = (Flyer){C->out, 320, DET_Y + 18, sx + 4, sy + 4, 0.5f, 0.5f, lastSlot}; break; } }
-                uburst(332, DET_Y + 28, 0xffe060, 16); uburst(332, DET_Y + 28, 0x90ff90, 8); sfx_play(SFX_CRAFT, 0.9f, 1);
-                craftDone = 0.4f;
-                craftLeft--; craftT = 0; if (!craftLeft) craftR = -1;
-            }
-        }
-    }
+    craftProgress(dt, 320, DET_Y + 18, 332, DET_Y + 28);
     if (craftDone > 0) craftDone -= dt;
 }
 
@@ -274,14 +277,15 @@ static void drawChestTab(Input *in) {
 static void traderOffers(int seed, int *out) {
     uint32_t h = (uint32_t)seed * 2654435761u + 12345;
     int n = 0;
-    while (n < 8) {
+    while (n < 7) {
         h = h * 1103515245u + 12345u;
-        int o = (int)((h >> 16) % NOFFERS), dup = 0;
+        int o = (int)((h >> 16) % (NOFFERS - NRARE)), dup = 0;
         for (int k = 0; k < n; k++) if (out[k] == o) dup = 1;
         int buys = OFFERS[o].give != I_EMERALD, nb = 0;
         for (int k = 0; k < n; k++) if (OFFERS[out[k]].give != I_EMERALD) nb++;
         if (!dup && (buys ? nb < 3 : n - nb < 5)) out[n++] = o;
     }
+    out[7] = NOFFERS - NRARE + (int)(((uint32_t)seed * 2246822519u >> 7) % NRARE);   /* 6.2: one rare offer */
 }
 static void drawTradeTab(Input *in) {
     Mob *m = tradeMob >= 0 ? &S.mob[tradeMob] : 0;
@@ -295,6 +299,7 @@ static void drawTradeTab(Input *in) {
         const Offer *O = &OFFERS[offs[k]];
         int y = 72 + k * 33, can = countItem(O->give) >= O->gn;
         panel(304, y, 316, 30, can ? 0x2e3a2a : 0x2a2824);
+        if (k == 7) { rectO(304, y, 316, 30, 0xe0b040); textR("RZADKIE", 616, y + 2, 0xffd060); }
         itemIcon(O->give, 310, y + 7, 1); snprintf(b, 96, "%d x %s", O->gn, IT[O->give].name); text(b, 330, y + 10, can ? 0xffffff : 0x908880);
         text("->", 452, y + 10, 0xffe080);
         itemIcon(O->get, 468, y + 7, 1); snprintf(b, 96, "%d", O->n); text(b, 487, y + 10, 0xffffff);
@@ -310,6 +315,7 @@ static void drawTradeTab(Input *in) {
 }
 
 static void drawInventory(Input *in, float dt) {
+    if (invTab == 8) { drawCraftBig(in, dt); if (msgT > 0) {} return; }
     rectA(0, 0, SW, SH, 0, 150);
     panel(8, 8, 624, 344, 0x3a352c);
     rect(298, 14, 1, 334, 0x1a1810); rect(299, 14, 1, 334, 0x5a5444);
@@ -618,7 +624,7 @@ static void updateMusicMood(void) {
 /* ---------------- main entry points ---------------- */
 void game_init(void) {
     setupFolders();
-    loadSettings(); loadSrvCfg();
+    loadSettings(); loadSrvCfg(); uidInit(); kbLoad();
     audio_init();
     if (steam_init()) snprintf(myName, sizeof myName, "%.23s", steamMyName);
     genTextures();
@@ -639,6 +645,7 @@ int game_wants_quit(void) { return wantQuit; }
 
 void game_frame(Input *in, float dt, uint32_t *fb) {
     FB = fb; gtime += dt;
+    keybindApply(in);
     if (msgT > 0) msgT -= dt;
     if (hurtFlash > 0) hurtFlash -= dt;
     if (shake > 0) shake -= dt;
@@ -706,16 +713,17 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
         if (playerDeadT <= 0 && in->pressed['K']) { openInventory(3); break; }
         if (in->pressed[K_ESC]) { mode = MODE_PAUSE; break; }
         if (playerDeadT <= 0 && (in->pressed['E'] || in->pressed[K_TAB])) { openInventory(0); break; }
-        if (playerDeadT <= 0 && in->pressed['C']) { openInventory(0); break; }
+        if (playerDeadT <= 0 && in->pressed['C']) { openInventory(8); break; }
         if (in->pressed['M']) { if (countItem(I_MAP) > 0) mode = MODE_MAP; else setMsgC("Nie masz mapy! Jedyna mapa świata leży w skrzyni w jednej z budowli.", 0xffb080); break; }
         if (in->pressed[K_F1]) { prevMode = MODE_PLAY; mode = MODE_HELP; break; }
         if (in->pressed['J']) { minimapOn = !minimapOn; saveSettings(); setMsg(minimapOn ? "Minimapa włączona (J)" : "Minimapa wyłączona (J)"); }
         if (in->pressed[K_F5]) { saveGame(); setMsg("Gra zapisana."); }
+        rotateTick(in); if (playerDeadT <= 0) lifeT += dt;
         updatePlay(in, dt);
-        drawWorld(); drawAmbientFx(); applyLighting(); drawFireflies(); if (optRainFx) drawWeather(); drawRemoteTags();
+        drawWorld(); drawAmbientFx(); applyLighting(); abyssDarkness(); drawFireflies(); if (optRainFx) drawWeather(); drawWeatherExtra(); drawRemoteTags();
         if (lightningT > 0) { rectA(0, 0, SW, SH, 0xf0f4ff, (int)(lightningT * 500)); lightningT -= dt; }
-        if (playerDeadT > 0) {
-            for (int i = 0; i < SW * SH; i++) { uint32_t c = FB[i]; uint32_t g = (((c >> 16) & 255) * 3 + ((c >> 8) & 255) * 5 + (c & 255) * 2) / 10; FB[i] = mixc(g * 0x10101, 0x400000, 70); }
+        if (playerDeadT > 0) { drawDeathScreen(in); }
+        if (0) {
             textC("ZGINĄŁEŚ", SW / 2, 90, 4, 0xff5050);
             char b[96]; snprintf(b, sizeof b, "Odrodzenie za %d s - %s", (int)ceilf(playerDeadT), S.hasBed ? "przy twoim łóżku" : "na spawnie");
             textC(b, SW / 2, 150, 1, 0xffffff);
@@ -723,12 +731,13 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
             if (deathBoss && countMob(M_BOSS)) textC("Trwa walka z Królem Zombie - musisz poczekać 30 sekund.", SW / 2, 186, 1, 0xff9060);
             if (netMode != NM_NONE) { int alive = 0; for (int i = 0; i < MAXP; i++) if (i != myId && NP[i].active && NP[i].hp > 0) alive++; snprintf(b, sizeof b, "Żywi koledzy: %d", alive); textC(b, SW / 2, 202, 1, 0x90c0ff); }
         }
-        if (mode == MODE_PLAY && playerDeadT <= 0) drawHUD(in);
+        if (mode == MODE_PLAY && playerDeadT <= 0) { drawHUD(in); drawFishGame(); }
         drawFlyers(dt);
         break;
     case MODE_INV:
         drawWorld(); applyLighting();
-        if (!chestNaming && (in->pressed[K_ESC] || in->pressed['E'] || in->pressed[K_TAB] || (in->pressed['C'] && invTab == 0) || (in->pressed['K'] && invTab == 3))) {
+        if (craftSearchOn && in->pressed[K_ESC]) { craftSearchOn = 0; in->pressed[K_ESC] = 0; }
+        if (!chestNaming && !craftSearchOn && (in->pressed[K_ESC] || (in->pressed['E'] && invTab != 8) || in->pressed[K_TAB] || (in->pressed['C'] && (invTab == 0 || invTab == 8)) || (in->pressed['K'] && invTab == 3))) {
             putBackHeld();
             if (netMode == NM_CLIENT && invTab == 1 && openChest >= 0) netChestSync(1);
             mode = MODE_PLAY; openChest = -1; craftLeft = 0; tradeMob = -1; break;
@@ -750,6 +759,7 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
         drawWorld(); applyLighting();
         rectA(0, 0, SW, SH, 0, 170);
         if (gfxPanel) { drawGfxPanel(in); break; }
+        if (kbPanel) { drawKeybindPanel(in); break; }
         textC("PAUZA", SW / 2, 30, 3, 0xffffff);
         if (netMode != NM_NONE) {
             char ip[128]; static char ipCache[128]; static int ipDone = 0; if (!ipDone) { netLocalIP(ipCache, sizeof ipCache); ipDone = 1; } snprintf(ip, sizeof ip, "Twoje IP: %s (port 27015)", ipCache);
@@ -767,6 +777,7 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
             if (btn(in, sfxLabel(), SW / 2 + 60, y, 116)) cycleSfx(); y += 26;
             if (btn(in, gfxLabel(), SW / 2 - 60, y, 116)) gfxPanel = 1;
             if (btn(in, fullscreenPref ? "Pełny ekran" : "Okno", SW / 2 + 60, y, 116)) toggleFs(); y += 26;
+            if (btn(in, "Sterowanie (klawisze)", SW / 2, y, 236)) { kbPanel = 1; break; } y += 26;
             if (btn(in, netMode == NM_HOST ? "Zapisz i zakończ serwer" : "Rozłącz się", SW / 2, y, 236)) {
                 saveGame(); netStop(1); mode = MODE_TITLE; tcWorldDirty = 1; for (int i = 0; i < MAXMOB; i++) S.mob[i].type = 0; checkSave();
             }
@@ -779,7 +790,8 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
         if (btn(in, "Wróć do gry", SW / 2, 84, 236) || in->pressed[K_ESC]) mode = MODE_PLAY;
         else if (btn(in, "Zapisz grę", SW / 2, 112, 236)) { saveGame(); setMsg("Gra zapisana."); mode = MODE_PLAY; }
         else if (btn(in, "Osiągnięcia i statystyki", SW / 2, 140, 236)) { mode = MODE_ACH; }
-        else if (btn(in, "Wygląd postaci", SW / 2, 168, 236)) { skinPrev = MODE_PAUSE; mode = MODE_SKIN; }
+        else if (btn(in, "Wygląd postaci", SW / 2 - 60, 168, 116)) { skinPrev = MODE_PAUSE; mode = MODE_SKIN; }
+        else if (btn(in, "Sterowanie", SW / 2 + 60, 168, 116)) { kbPanel = 1; }
         else if (btn(in, "Jak grać", SW / 2 - 60, 196, 116)) { prevMode = MODE_PAUSE; mode = MODE_HELP; }
         else if (btn(in, minimapOn ? "Minimapa: wł." : "Minimapa: wył.", SW / 2 + 60, 196, 116)) { minimapOn = !minimapOn; saveSettings(); }
         else if (btn(in, volLabel(), SW / 2 - 60, 224, 116)) cycleVolume();
@@ -806,7 +818,9 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
     case MODE_MPLIST: drawMPList(in); break;
     case MODE_MPIP: drawMPIP(in); break;
     case MODE_NETWAIT: drawNetWait(in); if (netMode == NM_NONE && !steamBusy && netError[0]) mode = MODE_MP; break;
+    case MODE_LOADING: drawLoadingScreen(in, dt); break;
     case MODE_DEAD: {
+        if (hcDeathDays || hcCause[0] || S.hardcore) { drawHardcoreDead(in); break; }
         drawWorld(); applyLighting();
         rectA(0, 0, SW, SH, 0x400000, 150);
         textC("NIE ŻYJESZ", SW / 2, 70, 4, 0xff6060);

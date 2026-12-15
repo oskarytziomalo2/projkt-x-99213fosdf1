@@ -175,7 +175,8 @@ static void damagePlayer(float d, float fromx, float fromy) {
         if (S.armor.dur > 0) S.armor.dur--;
         if (!S.armor.dur) { setMsgC("Twoja zbroja się rozpadła!", 0xff8080); S.armor.item = 0; }
     }
-    if (S.riding && d > 0) d *= 0.9f;
+    if (S.riding && d > 0) d *= S.horseArmor ? 0.65f : 0.9f;
+    if (S.armor.item == I_ABYSSARMOR) S.eff[EF_BURN] = 0;
     S.hp -= d; hurtFlash = 0.35f; shake = 0.25f;
     sfx_play(SFX_HURT, 0.9f, pv());
     float dx = S.px - fromx, dy = S.py - fromy, l = sqrtf(dx * dx + dy * dy) + 0.001f;
@@ -195,6 +196,7 @@ static void killMob(Mob *m) {
     if (MI[m->type].kind == K_VILLAGER && isColonist(m)) colonistDied(m);
     else if (MI[m->type].kind == K_VILLAGER && m->home) { int vk = mobVillage(m); if (vk >= 0) S.st[vk].t = 90; if (hypotf(m->x - S.px, m->y - S.py) < 30) setMsgC("Mieszkaniec wioski zginął!", 0xff8060); }
     v11EliteKilled(m);
+    if (m->type == M_ABYSSLORD) abyssLordKilled(m);
     if (isBoss(m->type)) {
         char b[96]; snprintf(b, sizeof b, "POKONANO: %s! Sprawdź łupy!", I->name);
         setMsgC(b, 0xffe060); shake = 0.8f; sfx_play(SFX_ROAR, 1.0f, 0.7f); sfx_play(SFX_QUEST, 0.9f, 1);
@@ -374,6 +376,7 @@ static void updateMobs(float dt) {
                 if (tPlayer) {
                     int eff = (m->type == M_SCORPION || m->type == M_SPIDER || m->type == M_CAVESPIDER || m->type == M_SPIDERQ) ? 1 : (m->type == M_ICEZOMBIE || m->type == M_ICEGOLEM) ? 2 : 0;
                     eff |= v11EliteEff(m);
+                    if (npid == myId) setDmgSrc(MI[m->type].name);
                     netDamage(npid, dmg * (I->kind == K_ALLY ? 0 : DIFF_DMG[S.diff]), m->x, m->y, eff);
                     armorReact(m, npid, dmg);
                 }
@@ -385,7 +388,8 @@ static void updateMobs(float dt) {
             if (m->type == M_DOG && netMode == NM_HOST) { hx = npx; hy = npy; }
             float ddx = hx - m->x, ddy = hy - m->y, l = hypotf(ddx, ddy) + 0.0001f;
             if (l > (m->type == M_DOG ? 2.5f : 4)) { mx = ddx / l; my = ddy / l; if (m->type == M_DOG && l > 8) sp *= 1.4f; }
-            if (m->type == M_DOG && l > 30) { m->x = S.px + 1; m->y = S.py; }
+            if (m->type == M_DOG && l > 30 && !(m->flags & MF_SIT)) { m->x = S.px + 1; m->y = S.py; }
+            if (m->type == M_DOG && (m->flags & MF_SIT)) mx = my = 0;
         } else if (m->flags & MF_RAID) {   /* raiders march on their target (hx,hy: village centre or the base) */
             float ddx = m->hx - m->x, ddy = m->hy - m->y, l = hypotf(ddx, ddy) + 0.001f;
             if (l > 2) { mx = ddx / l; my = ddy / l; }
@@ -455,6 +459,7 @@ static void updateMobs(float dt) {
         S.spawnT = 3.0f; float x, y;
         if (countKind(K_HOSTILE) < hostCap * 7 / 10 + 3 && findSpawn(12, 20, 0, &x, &y)) {
             float r = frand(); int t = r < 0.33f ? M_CAVESPIDER : r < 0.58f ? M_MINER : r < 0.78f ? M_BAT : r < 0.9f ? M_ZOMBIE : M_SLIME;
+            t = abyssSpawnType(x, y, t);
             for (int k = 0; k < S.nst; k++) if (S.st[k].type == SR_NEST && hypotf(S.st[k].x - x, S.st[k].y - y) < 25 && frand() < 0.7f) t = M_CAVESPIDER;
             v11MaybeElite(spawnMob(t, x, y));
         }
@@ -504,7 +509,7 @@ static void updateMobs(float dt) {
     }
     /* wandering trader */
     if (S.traderT <= 0) {
-        S.traderT = 280 + frand() * 260; float x, y;
+        S.traderT = 160 + frand() * 160;   /* 6.2: comes more often */ float x, y;
         if (!isNight() && !caveP && !countMob(M_TRADER) && findSpawn(7, 12, 0, &x, &y)) {
             Mob *t = spawnMob(M_TRADER, x, y);
             if (t) { t->atk = 260; t->seed = (uint8_t)(rnd() & 255); setMsgC("Wędrowny kupiec przybył! (PPM na niego, aby handlować)", 0xd0a0ff); sfx_play(SFX_TRADER, 0.9f, 1); }

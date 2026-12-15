@@ -1,7 +1,7 @@
 /* ================= v7 UI: world list, new world, creative inventory, multiplayer browser ================= */
 
 /* ---------------- worlds (save slots) ---------------- */
-typedef struct { int exists, ver, creative, diff, day, level; float playTime; char name[32]; time_t mtime; } WorldInfo;
+typedef struct { int exists, ver, creative, diff, day, level, hardcore; float playTime; char name[32]; time_t mtime; } WorldInfo;
 static WorldInfo worlds[MAXSLOT];
 static int worldHost = 0, delConfirm = -1;
 static double lastClickT = 0; static int lastClickRow = -1;
@@ -15,7 +15,7 @@ static void scanWorlds(void) {
         uint32_t m = 0; size_t got = fread(&m, 4, 1, f);
         if (got == 1 && (m == MAGIC || m == MAGIC8) && tmp) {
             if (readStateFileEx(p, tmp, 1)) {
-                w->exists = 1; w->ver = 6; w->creative = tmp->creative; w->diff = tmp->diff; w->day = tmp->day; w->level = tmp->level; w->playTime = tmp->playTime;
+                w->exists = 1; w->ver = 6; w->creative = tmp->creative; w->diff = tmp->diff; w->day = tmp->day; w->level = tmp->level; w->playTime = tmp->playTime; w->hardcore = tmp->hardcore;
                 snprintf(w->name, sizeof w->name, "%s", tmp->worldName[0] ? tmp->worldName : "Mój świat");
             }
         } else if (got == 1 && (m == MAGIC_V5 || m == MAGIC_V4)) {
@@ -36,8 +36,13 @@ static void fmtTime(float s, char *b, int n) {
 }
 static void startHosting(int newWorld);
 static int hostPendingSlot = -1;
+static void playWorldNow(int k);
 static void playWorld(int k) {
+    if (worldHost && worlds[k].hardcore) { setMsgC("Świata Hardcore nie można hostować - gra się w nim samemu.", 0xff9080); return; }
     if (worldHost && hostPendingSlot < 0) { hostPendingSlot = k; loadSrvCfg(); mode = MODE_HOSTSET; return; }
+    beginLoading(1, k);
+}
+static void playWorldNow(int k) {
     slotPath(k, curSave, sizeof curSave);
     if (!loadGame()) { setMsgC("Nie udało się wczytać świata.", 0xff8080); hostPendingSlot = -1; return; }
     hasSave = 1; mode = MODE_PLAY; texSeason = -1;
@@ -55,8 +60,8 @@ static void drawWorldList(Input *in) {
         panel(x, y, 500, 29, worldSel == k ? 0x5a6a3a : hov ? 0x3e4a32 : 0x2a3022);
         itemIcon(w->creative ? I_DIAMOND : I_PICK2, x + 6, y + 6, 1);
         text(w->name, x + 28, y + 4, 0xffffff);
-        snprintf(b, sizeof b, "%s%s%s", w->creative ? "Kreatywny" : "Przetrwanie", w->creative ? "" : " - ", w->creative ? "" : DIFF_NAME[w->diff % 3]);
-        text(b, x + 200, y + 4, w->creative ? 0x90e0ff : 0xffe080);
+        snprintf(b, sizeof b, "%s%s%s%s", w->creative ? "Kreatywny" : "Przetrwanie", w->creative ? "" : " - ", w->creative ? "" : DIFF_NAME[w->diff % 3], w->hardcore ? " - HARDCORE" : "");
+        text(b, x + 200, y + 4, w->creative ? 0x90e0ff : w->hardcore ? 0xff7070 : 0xffe080);
         char tb[32]; fmtTime(w->playTime, tb, sizeof tb);
         if (w->ver == 5) snprintf(b, sizeof b, "Dzień %d  -  stary zapis, zostanie zaktualizowany do 5.0", w->day);
         else snprintf(b, sizeof b, "Dzień %d   Poziom %d   Czas gry: %s", w->day, w->level < 1 ? 1 : w->level, tb);
@@ -92,6 +97,18 @@ static void drawWorldList(Input *in) {
 
 /* ---------------- new world ---------------- */
 static int nwCreative = 0, nwDiff = 1;
+static void createWorldNow(int k, int creative, int diff, int hc) {
+    slotPath(k, curSave, sizeof curSave);
+    newGame(creative ? 1 : diff);
+    S.creative = creative; S.stoneThinned = 1; snprintf(S.worldName, sizeof S.worldName, "%s", newWorldName);
+    S.hardcore = hc && !creative; hcDeathDays = 0; hcCause[0] = 0;
+    texSeason = -1;
+    if (creative) setMsgC("Tryb kreatywny: E - wszystkie przedmioty. Bloki niszczysz od razu.", 0x90e0ff);
+    else if (S.hardcore) setMsgC("HARDCORE: masz tylko jedno życie. Powodzenia!", 0xff8080);
+    saveGame(); hasSave = 1;
+    if (worldHost) { scanWorlds(); hostPendingSlot = -1; playWorldNow(k); }
+    mode = MODE_PLAY;
+}
 static void drawNewWorld(Input *in) {
     drawTitleBg();
     textC("NOWY ŚWIAT", SW / 2, 20, 2, 0x9ae06a);
@@ -107,16 +124,13 @@ static void drawNewWorld(Input *in) {
     if (!nwCreative) {
         text("Poziom trudności:", 170, 196, 0xffe080);
         for (int k = 0; k < 3; k++) if (uiBtn(in, DIFF_NAME[k], 170 + k * 100, 210, 96, 22, nwDiff == k ? 0x3a7a34 : 0x3a3630, 1)) nwDiff = k;
-    }
+        if (uiBtn(in, nwHardcore ? "HARDCORE: WŁĄCZONY - po śmierci świat znika!" : "Hardcore: wyłączony (jedno życie)", 170, 236, 296, 16, nwHardcore ? 0x8a2020 : 0x3a3630, 1)) nwHardcore = !nwHardcore;
+    } else nwHardcore = 0;
     int k = freeSlot();
     if (uiBtn(in, "STWÓRZ ŚWIAT", 170, 256, 196, 28, 0x3a8a3a, k >= 0 && newWorldName[0]) || (in->pressed[K_ENTER] && k >= 0 && newWorldName[0])) {
-        slotPath(k, curSave, sizeof curSave);
-        newGame(nwCreative ? 1 : nwDiff);
-        S.creative = nwCreative; S.stoneThinned = 1; snprintf(S.worldName, sizeof S.worldName, "%s", newWorldName);
-        texSeason = -1;
-        if (nwCreative) setMsgC("Tryb kreatywny: E - wszystkie przedmioty. Bloki niszczysz od razu.", 0x90e0ff);
-        saveGame(); hasSave = 1;
-        if (worldHost) { scanWorlds(); hostPendingSlot = -1; playWorld(k); }
+        if (worldHost && nwHardcore) { setMsgC("Świata Hardcore nie można hostować.", 0xff9080); nwHardcore = 0; return; }
+        loadNW_creative = nwCreative; loadNW_diff = nwDiff; loadNW_hc = nwHardcore; nwHardcore = 0;
+        beginLoading(2, k);
         return;
     }
     if (uiBtn(in, "Anuluj", 374, 256, 96, 28, 0x5a5040, 1) || in->pressed[K_ESC]) mode = MODE_SPLIST;

@@ -1,5 +1,5 @@
 /* v9 (5.3) forward declarations */
-#define GAME_VERSION "6.1.0"
+#define GAME_VERSION "6.2.0"
 static volatile int updState;            /* 0 nothing, 1 update available, 2 downloading, 3 ready -> restart, 4 failed */
 static char updVer[32]; static volatile float updProg;
 static void (*platformUpdate)(void) = 0;
@@ -98,3 +98,22 @@ static void fxBurstFwd(float x, float y, int combo);
 static void fxDodgeTrail(void);
 static int chestNaming; static int markEdit;
 static int drawTutorial(Input *in, int x, int y); static void tutorialTick(void);
+static void uidInit(void); static void kbLoad(void);
+/* 6.2 */
+static void keybindApply(Input *in); static void drawKeybindPanel(Input *in); static int kbPanel; static void rotateTick(Input *in);
+static void placedRotation(int tx, int ty, int pl); static int drawFurnObj(int o, int tx, int ty, int sx, int sy); static void drawPlacePreview(int icx, int icy);
+static int sitting; static void sitTick(float dt, float *mx, float *my); static void standUp(void); static void drawSeatFront(int icx, int icy);
+static int hardcoreDie(void); static void drawHardcoreDead(Input *in); static int hcDeathDays; static char hcCause[48]; static int nwHardcore;
+static void setDmgSrc(const char *s); static char deathCause[48];
+static void drawLoadingScreen(Input *in, float dt); static void beginLoading(int kind, int slot);
+static void drawDeathScreen(Input *in); static void onDeathStats(void); static void onRespawnStats(void); static float lifeT;
+static void drawCraftBig(Input *in, float dt); static int craftSearchOn;
+static void v13WeatherRoll(void); static void v13WeatherTick(float dt); static float v13TempMod(void); static void drawWeatherExtra(void); static const char *weatherLabel(void); static int isBlizzard(void);
+static void fishGameStart(float x, float y); static void fishGameTick(Input *in, float dt); static void drawFishGame(void);
+static void drawPetTags(int icx, int icy); static int v13RightClick(int tx, int ty, int reach, float wx, float wy);
+static void abyssUseKey(void); static void abyssLeave(void); static void abyssAltar(int tx, int ty); static void abyssEnsure(void); static void carveAbyss(void);
+static int abyssSpawnType(float x, float y, int t); static void abyssDarkness(void); static int inAbyss(float x, float y);
+static int abyssLordTick(Mob *m, float dt, int npid, float npx, float npy, float dist, float *mx, float *my, float *sp); static void abyssLordKilled(Mob *m);
+static void drawMeteorMarks(int icx, int icy); static int drawAbyssLord(Mob *m, int icx, int icy);
+typedef struct { int on, item; float t, needle, dir, speed, zc, zw, x, y; } FishGame; static FishGame fg;
+static int loadNW_creative, loadNW_diff, loadNW_hc;

@@ -39,6 +39,7 @@ static int v9CanFeed(Mob *m, int item) {
 }
 static void hearts(float x, float y) { burst(x, y - 0.6f, 0xff6080, 8, 1.5f); popup(x, y - 1.1f, "<3", 0xff6080); }
 static void v9Feed(Mob *m, int item, int pid) {
+    if (m->type == M_DOG && item == 0) { m->flags ^= MF_SIT; popup(m->x, m->y - 1.1f, m->flags & MF_SIT ? "Siad!" : "Chodź!", 0xffffff); return; }
     if (!m->type || MI[m->type].kind != K_PASSIVE) return;
     if (item == 0) {   /* sit / stand toggle */
         if ((m->flags & MF_PET) && m->pad1 == pid + 1) { m->flags ^= MF_SIT; popup(m->x, m->y - 1.1f, m->flags & MF_SIT ? "Siad!" : "Chodź!", 0xffffff); }
@@ -334,6 +335,7 @@ static int unstuckPlayer(void) {
     return 0;
 }
 static void v9Unstuck(float dt) {
+    if (sitting) { stuckT = 0; return; }
     if (boxFree(S.px, S.py, 0.3f, 0)) { stuckT = 0; return; }
     stuckT += dt;
     if (stuckT > 0.35f) { stuckT = 0; if (unstuckPlayer()) { popup(S.px, S.py - 1.2f, "Przeniesiono w bezpieczne miejsce", 0x90ff90); burst(S.px, S.py - 0.4f, 0xd0ffd0, 10, 2); } }

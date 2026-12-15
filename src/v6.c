@@ -70,7 +70,7 @@ static const char *SKNAME[NSK] = {"Zdrowie", "Siła", "Łucznictwo", "Górnictwo
 static const char *SKDESC[NSK] = {"+10 maks. zdrowia za poziom", "+8% obrażeń w walce wręcz", "+12% obrażeń z łuku, szybszy strzał",
                                   "+15% szybsze kopanie i ścinanie", "-10% głodu, pragnienia i zimna", "+6% szansy na podwójne łupy"};
 static const uint32_t SKCOL[NSK] = {0xff6060, 0xff9030, 0x90e060, 0xc0c0c0, 0x60c0ff, 0x40e080};
-static int xpNeed(int lvl) { return 30 + (lvl - 1) * 25; }
+static int xpNeed(int lvl) { return 50 + (lvl - 1) * 45 + (lvl - 1) * (lvl - 1) * 2; }   /* 6.2: ~1.8x slower leveling */
 static float maxHp(void) { return 100 + 10 * S.skill[SK_HP]; }
 static void gainXPQuiet(int n) {
     if (S.level < 1) S.level = 1;
@@ -174,6 +174,7 @@ static void bossSummon(Mob *m, int type, int n) {
 /* returns 1 when it already moved the boss itself */
 static int bossTick(Mob *m, float dt, int npid, float npx, float npy, float dist, float *mx, float *my, float *sp) {
     if (npid < 0) return 0;
+    if (m->type == M_ABYSSLORD) return abyssLordTick(m, dt, npid, npx, npy, dist, mx, my, sp);
     float maxhp = m->hx > 0 ? m->hx : MI[m->type].hp;
     int p2 = m->hp < maxhp * 0.5f;
     float dx = npx - m->x, dy = npy - m->y;

@@ -200,8 +200,8 @@ typedef struct { const char *title, *hint; int reward, rn; } TutStep;
 static const TutStep TUT[] = {
     {"Rozejrzyj się", "Chodź klawiszami W A S D. Shift - bieg.", I_APPLE, 2},
     {"Zetnij drzewo", "Podejdź do drzewa i przytrzymaj LPM.", I_APPLE, 2},
-    {"Otwórz plecak", "Naciśnij E albo Tab. Tam jest też crafting.", I_TORCH, 2},
-    {"Zrób stół warsztatowy", "Plecak (E) - zakładka Crafting - Stół warsztatowy.", I_WOOD, 6},
+    {"Otwórz plecak", "Naciśnij E albo Tab, żeby zobaczyć plecak.", I_TORCH, 2},
+    {"Zrób stół warsztatowy", "Naciśnij C (crafting) i zrób Stół warsztatowy.", I_WOOD, 6},
     {"Napij się wody", "Kliknij LPM na wodzie, gdy stoisz obok.", I_BREAD, 1},
     {"Zjedz coś", "Weź jedzenie do ręki (1-9) i kliknij PPM.", I_COOKED, 2},
     {"Zrób pochodnię", "Drewno + węgiel. Pochodnie odstraszają ciemność.", I_COAL, 4},

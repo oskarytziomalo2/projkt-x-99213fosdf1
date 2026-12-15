@@ -19,7 +19,9 @@ enum { O_NONE, O_TREE, O_PINE, O_BIRCH, O_ACACIA, O_PALM, O_JUNGLETREE, O_WILLOW
        O_BOOKSHELF, O_SOFA, O_WARDROBE, O_PLANTPOT, O_PAINTING, O_FIREPLACE, O_BARREL, O_CANDLE, O_NIGHTSTAND, O_CLOCK,
        O_DWALL, O_DCRACK, O_LEVER, O_VAULTDOOR, O_SPIKETRAP, O_ARROWTRAP, O_URN, O_APPLETREE, O_CHERRYTREE, O_GRAPEVINE,
        O_GREENHOUSE, O_AQUARIUM, O_STOVE, O_METEOR, O_WRECK, O_MAST,
-       O_CWALL1, O_CWALL2, O_CWALL3, O_CWALL4, O_CWALL5, O_CWALL6, O_ROOF, O_STAIRS, O_SIGN, O_BANNER, O_LAMPPOST, O_BOULDER, O_BELL, O_COUNT };
+       O_CWALL1, O_CWALL2, O_CWALL3, O_CWALL4, O_CWALL5, O_CWALL6, O_ROOF, O_STAIRS, O_SIGN, O_BANNER, O_LAMPPOST, O_BOULDER, O_BELL,
+       /* 6.2 */ O_BEDROCK, O_ABYSSORE, O_ABYSSPORTAL, O_ABYSSALTAR, O_BENCH, O_ARMCHAIR, O_STOOL, O_DESK, O_BATH, O_TOILET, O_FLOORLAMP, O_CHANDELIER,
+       O_PIANO, O_MIRROR, O_VASE, O_CABINET, O_COUNT };
 
 /* ---------------- items ---------------- */
 enum { I_NONE,
@@ -48,7 +50,9 @@ enum { I_NONE,
        I_SEGG_ZKING, I_SEGG_ICE, I_SEGG_SPIDER, I_SEGG_DRAGON, I_SEGG_WARDEN, I_SEGG_PIRATE, I_SEGG_ZOMBIE,
        I_MANADUST, I_POT_MANA, I_MANACRYSTAL, I_WAND_FIRE, I_WAND_ICE, I_WAND_BOLT, I_STAFF_LIFE, I_STAFF_STAR,
        I_DYE1, I_DYE2, I_DYE3, I_DYE4, I_DYE5, I_DYE6, I_CWALL1, I_CWALL2, I_CWALL3, I_CWALL4, I_CWALL5, I_CWALL6,
-       I_ROOF, I_STAIRS, I_SIGN, I_BANNER, I_LAMPPOST, I_BRIDGE, I_BELL, I_BAG1, I_BAG2, I_BAG3, I_COUNT };
+       I_ROOF, I_STAIRS, I_SIGN, I_BANNER, I_LAMPPOST, I_BRIDGE, I_BELL, I_BAG1, I_BAG2, I_BAG3,
+       /* 6.2 */ I_BENCH, I_ARMCHAIR, I_STOOL, I_DESK, I_BATH, I_TOILET, I_FLOORLAMP, I_CHANDELIER, I_PIANO, I_MIRROR, I_VASE, I_CABINET,
+       I_HORSESHOE, I_HORSEARMOR, I_ABYSSKEY, I_ABYSSSHARD, I_ABYSSHEART, I_ABYSSBLADE, I_ABYSSARMOR, I_ABYSSPICK, I_COUNT };
 
 enum { T_NONE, T_PICK, T_AXE, T_SWORD, T_HOE, T_ROD, T_BOW, T_ARMOR, T_SHOVEL, T_SHEARS, T_SPEAR, T_ACC, T_POTION, T_BUCKET, T_WAND };
 #define PL_FLOOR 200   /* 5.9.3: were 100-106, which clashed with objects 100-106 (stairs, sign, banner, lamp post...) */
@@ -287,6 +291,27 @@ static const ItemInfo IT[I_COUNT] = {
     {"Mały plecak", "PPM - załóż: +9 miejsc w ekwipunku.", SPR_I_LEATHER, 1, 0, 0, 0, 0, 0, 0},
     {"Średni plecak", "PPM - załóż: +18 miejsc w ekwipunku.", SPR_I_LEATHER, 1, 0, 0, 0, 0, 0, 0},
     {"Duży plecak", "PPM - załóż: +27 miejsc w ekwipunku.", SPR_I_LEATHER, 1, 0, 0, 0, 0, 0, 0},
+    /* 6.2: furniture (drawn in v13.c), horse gear, the Abyss */
+    {"Ławka", "Mebel. PPM - usiądź. R przy stawianiu - obróć.", SPR_CHAIR, 20, 0, 0, O_BENCH, 0, 0, 0},
+    {"Fotel", "Wygodny fotel. PPM - usiądź (szybciej się leczysz).", SPR_SOFA, 20, 0, 0, O_ARMCHAIR, 0, 0, 0},
+    {"Stołek", "Mały stołek. PPM - usiądź.", SPR_CHAIR, 20, 0, 0, O_STOOL, 0, 0, 0},
+    {"Biurko", "Mebel do pracowni.", SPR_TABLE, 20, 0, 0, O_DESK, 0, 0, 0},
+    {"Wanna", "PPM - weź kąpiel: Regeneracja na 40 s.", SPR_AQUARIUM, 10, 0, 0, O_BATH, 0, 0, 0},
+    {"Toaleta", "PPM - skorzystaj z toalety (zamiast G).", SPR_CHAIR, 10, 0, 0, O_TOILET, 0, 0, 0},
+    {"Lampa stojąca", "Wysoka lampa do salonu.", SPR_LAMPPOST, 20, 0, 0, O_FLOORLAMP, 0, 0, 0},
+    {"Żyrandol", "Mocne światło na środek pokoju.", SPR_LAMP, 20, 0, 0, O_CHANDELIER, 0, 0, 0},
+    {"Pianino", "PPM - zagraj melodię.", SPR_BOOKSHELF, 5, 0, 0, O_PIANO, 0, 0, 0},
+    {"Lustro", "PPM - zmień wygląd postaci.", SPR_PAINTING, 10, 0, 0, O_MIRROR, 0, 0, 0},
+    {"Wazon", "Ozdobny wazon z kwiatami.", SPR_PLANTPOT, 20, 0, 0, O_VASE, 0, 0, 0},
+    {"Szafka", "Schowek (PPM) - jak skrzynia.", SPR_WARDROBE, 20, 0, 0, O_CABINET, 0, 0, 0},
+    {"Podkowy", "PPM na koniu (jadąc) - koń biega o 25% szybciej.", SPR_I_IRON, 5, 0, 0, 0, 0, 0, 0},
+    {"Zbroja dla konia", "PPM na koniu (jadąc) - mniej obrażeń podczas jazdy.", SPR_I_ARMOR, 5, 0, 0, 0, 0, 0, 0},
+    {"Klucz Otchłani", "PPM w jaskini - przenosi do Otchłani, gdzie czeka Władca.", SPR_I_CRYSTAL, 5, 0, 0, 0, 0, 0, 0},
+    {"Odłamek otchłani", "Mroczny kryształ z najgłębszych jaskiń.", SPR_I_AMETHYST, 99, 0, 0, 0, 0, 0, 0},
+    {"Serce Otchłani", "Trofeum za pokonanie Władcy Otchłani!", SPR_I_RUBY, 5, 0, 0, 0, 0, 0, 0},
+    {"Ostrze Otchłani", "60 obrażeń. Każde trafienie leczy i podpala.", SPR_I_SWORD, 1, T_SWORD, 5, 0, 0, 0, 0},
+    {"Zbroja Otchłani", "Obrona 88%, chroni przed ogniem i zimnem.", SPR_I_ARMOR, 1, T_ARMOR, 5, 0, 0, 0, 0},
+    {"Kilof Otchłani", "Kopie wszystko niemal od razu.", SPR_I_PICK, 1, T_PICK, 5, 0, 0, 0, 0},
 };
 
 static int isPotion(int it) { return it >= I_POT_HEAL && it <= I_POT_WARM; }
@@ -297,15 +322,16 @@ static int isFood(int it) {
     return (IT[it].food > 0 || IT[it].heal > 0 || it == I_ICE) && (IT[it].place == 0 || it == I_CARROT || it == I_POTATO);
 }
 static int armorTier(int it) { return IT[it].tool == T_ARMOR ? IT[it].tier : 0; }
-static float armorDef(int it) { return it == I_ARMOR1 ? 0.25f : it == I_ARMORF ? 0.30f : it == I_ARMOR3 ? 0.5f : it == I_ARMOR4 ? 0.7f : it == I_ARMORICE ? 0.75f : it == I_ARMORDRAGON ? 0.82f : 0; }
-static int armorDur(int it) { return it == I_ARMOR1 ? 100 : it == I_ARMORF ? 140 : it == I_ARMOR3 ? 220 : it == I_ARMORICE ? 700 : it == I_ARMORDRAGON ? 1200 : 500; }
-static int armorWarm(int it) { return it == I_ARMOR1 ? 14 : it == I_ARMORF ? 35 : it == I_ARMORICE ? 40 : it == I_ARMORDRAGON ? 30 : it ? 5 : 0; }
+static float armorDef(int it) { if (it == I_ABYSSARMOR) return 0.88f; return it == I_ARMOR1 ? 0.25f : it == I_ARMORF ? 0.30f : it == I_ARMOR3 ? 0.5f : it == I_ARMOR4 ? 0.7f : it == I_ARMORICE ? 0.75f : it == I_ARMORDRAGON ? 0.82f : 0; }
+static int armorDur(int it) { if (it == I_ABYSSARMOR) return 3000; return it == I_ARMOR1 ? 100 : it == I_ARMORF ? 140 : it == I_ARMOR3 ? 220 : it == I_ARMORICE ? 700 : it == I_ARMORDRAGON ? 1200 : 500; }
+static int armorWarm(int it) { if (it == I_ABYSSARMOR) return 45; return it == I_ARMOR1 ? 14 : it == I_ARMORF ? 35 : it == I_ARMORICE ? 40 : it == I_ARMORDRAGON ? 30 : it ? 5 : 0; }
 static int maxDur(int it) {
     if (IT[it].tool == T_ARMOR) return armorDur(it);
     if (it == I_SKIN_F) return 3;
     if (IT[it].tool == T_ACC || IT[it].tool == T_POTION || IT[it].tool == T_BUCKET) return 0;
     if (it == I_KINGSWORD) return 3000;
     if (it == I_DRAGONSWORD) return 5000;
+    if (it == I_ABYSSBLADE || it == I_ABYSSPICK) return 8000;
     if (it == I_QUEENBOW) return 2000;
     return IT[it].tool ? TOOLDUR[IT[it].tier] : 0;
 }
@@ -314,6 +340,7 @@ static float weaponDmg(int it) {
     if (it == I_KINGSWORD) return 30;
     if (it == I_DRAGONSWORD) return 45;
     if (it == I_STARSWORD) return 34;
+    if (it == I_ABYSSBLADE) return 60;
     if (t == T_SWORD) return (float[]){2, 6, 9, 14, 20, 26}[r];
     if (t == T_SPEAR) return 8;
     if (t == T_AXE) return (float[]){2, 4, 5, 7, 10, 12}[r];
@@ -436,8 +463,25 @@ static const ObjInfo OB[O_COUNT] = {
  {"Latarnia",       SPR_LAMPPOST,   1.5f,T_PICK,0, I_LAMPPOST,  1, 1, 0, 0, 0, 0, O_NONE, 1, 1, 0,   0, 7.5f},
  {"Wielki głaz",    SPR_ROCK,      11.0f,T_PICK,1, I_STONE,     6, 10, I_COAL,   50, I_IRONORE, 30, O_CAVEDOWN, 1, 1, 0, 0, 0},
  {"Dzwon osady",    SPR_LAMPPOST,   2.0f,T_AXE,0,  I_BELL,      1, 1, 0, 0, 0, 0, O_NONE, 1, 1, 0,   0, 4.0f},
+ /* 6.2 */
+ {"Skała macierzysta", SPR_ROCK,    9999, T_PICK,9, 0,          0, 0, 0, 0, 0, 0, O_NONE, 1, 1, 0,   0, 0},
+ {"Kryształ otchłani", SPR_AMETHYST, 6.0f,T_PICK,4, I_ABYSSSHARD,1, 3, I_RUBY,   25, I_OBSIDIAN, 40, O_NONE, 1, 1, 0, 0, 3.0f},
+ {"Portal powrotny", SPR_ALTAR,    9999, 0,     9, 0,          0, 0, 0, 0, 0, 0, O_NONE, 0, 1, 0,   0, 6.0f},
+ {"Ołtarz Otchłani", SPR_ALTAR,    9999, 0,     9, 0,          0, 0, 0, 0, 0, 0, O_NONE, 1, 1, 0,   0, 5.0f},
+ {"Ławka",          SPR_CHAIR,      1.0f,T_AXE, 0, I_BENCH,     1, 1, 0, 0, 0, 0, O_NONE, 1, 1, 0,   0, 0},
+ {"Fotel",          SPR_SOFA,       1.0f,T_AXE, 0, I_ARMCHAIR,  1, 1, 0, 0, 0, 0, O_NONE, 1, 1, 0,   0, 0},
+ {"Stołek",         SPR_CHAIR,      0.6f,T_AXE, 0, I_STOOL,     1, 1, 0, 0, 0, 0, O_NONE, 0, 1, 0,   0, 0},
+ {"Biurko",         SPR_TABLE,      1.0f,T_AXE, 0, I_DESK,      1, 1, 0, 0, 0, 0, O_NONE, 1, 1, 0,   0, 0},
+ {"Wanna",          SPR_AQUARIUM,   1.5f,T_PICK,0, I_BATH,      1, 1, 0, 0, 0, 0, O_NONE, 1, 1, 0,   0, 0},
+ {"Toaleta",        SPR_CHAIR,      1.2f,T_PICK,0, I_TOILET,    1, 1, 0, 0, 0, 0, O_NONE, 1, 1, 0,   0, 0},
+ {"Lampa stojąca",  SPR_LAMPPOST,   0.8f,0,     0, I_FLOORLAMP, 1, 1, 0, 0, 0, 0, O_NONE, 1, 1, 0,   0, 6.0f},
+ {"Żyrandol",       SPR_LAMP,       0.8f,0,     0, I_CHANDELIER,1, 1, 0, 0, 0, 0, O_NONE, 0, 0, 0,   0, 8.5f},
+ {"Pianino",        SPR_BOOKSHELF,  1.5f,T_AXE, 0, I_PIANO,     1, 1, 0, 0, 0, 0, O_NONE, 1, 1, 0,   0, 0},
+ {"Lustro",         SPR_PAINTING,   0.6f,0,     0, I_MIRROR,    1, 1, 0, 0, 0, 0, O_NONE, 1, 1, 0,   0, 0},
+ {"Wazon",          SPR_PLANTPOT,   0.4f,0,     0, I_VASE,      1, 1, 0, 0, 0, 0, O_NONE, 1, 1, 0,   0, 0},
+ {"Szafka",         SPR_WARDROBE,   1.0f,T_AXE, 0, I_CABINET,   1, 1, 0, 0, 0, 0, O_NONE, 1, 1, 0,   0, 0},
 };
-static int isStorage(int o) { return o == O_CHEST || o == O_WARDROBE || o == O_BARREL; }
+static int isStorage(int o) { return o == O_CHEST || o == O_WARDROBE || o == O_BARREL || o == O_CABINET; }
 static int isTree(int o) { return o >= O_TREE && o <= O_WILLOW; }
 static int isOreRock(int o) { return (o >= O_ROCK && o <= O_ICE) || o == O_RUBY || o == O_AMETHYST || o == O_OBSIDIAN || o == O_STALAG; }
 static int isCrop(int o) { return o == O_WHEAT || o == O_CARROTS || o == O_POTATOES; }
@@ -599,6 +643,24 @@ static const Recipe RC[] = {
     {I_BRICK,  2, ST_FURNACE, C_MAT, 1.0f, {{I_CLAY, 2}}},
     {I_BOTTLE, 2, ST_BENCH, C_MAT, 0.6f, {{I_GLASS, 1}}},
     {I_STRING, 1, ST_HAND, C_MAT, 0.5f, {{I_FIBER, 3}}},
+    /* 6.2 */
+    {I_BENCH, 1, ST_BENCH, C_FURN, 1.0f, {{I_WOOD, 6}}},
+    {I_ARMCHAIR, 1, ST_BENCH, C_FURN, 1.2f, {{I_WOOD, 4}, {I_WOOL, 3}, {I_LEATHER, 1}}},
+    {I_STOOL, 2, ST_BENCH, C_FURN, 0.8f, {{I_WOOD, 3}}},
+    {I_DESK, 1, ST_BENCH, C_FURN, 1.2f, {{I_WOOD, 8}, {I_IRON, 1}}},
+    {I_BATH, 1, ST_BENCH, C_FURN, 1.6f, {{I_IRON, 4}, {I_CLAY, 4}, {I_BUCKET_W, 1}}},
+    {I_TOILET, 1, ST_BENCH, C_FURN, 1.2f, {{I_CLAY, 5}, {I_IRON, 1}}},
+    {I_FLOORLAMP, 1, ST_BENCH, C_FURN, 1.0f, {{I_IRON, 2}, {I_GLASS, 1}, {I_TORCH, 1}}},
+    {I_CHANDELIER, 1, ST_BENCH, C_FURN, 1.4f, {{I_GOLD, 2}, {I_CANDLE, 3}, {I_GLASS, 2}}},
+    {I_PIANO, 1, ST_BENCH, C_FURN, 2.0f, {{I_WOOD, 12}, {I_IRON, 2}, {I_BONE, 4}}},
+    {I_MIRROR, 1, ST_BENCH, C_FURN, 1.0f, {{I_GLASS, 3}, {I_GOLD, 1}}},
+    {I_VASE, 1, ST_BENCH, C_FURN, 0.8f, {{I_CLAY, 2}}},
+    {I_CABINET, 1, ST_BENCH, C_FURN, 1.0f, {{I_WOOD, 8}, {I_IRON, 1}}},
+    {I_HORSESHOE, 1, ST_BENCH, C_TOOLS, 1.0f, {{I_IRON, 4}}},
+    {I_HORSEARMOR, 1, ST_BENCH, C_TOOLS, 1.6f, {{I_IRON, 6}, {I_LEATHER, 4}}},
+    {I_ABYSSKEY, 1, ST_CAULDRON, C_DEFENSE, 3.0f, {{I_CROWN, 1}, {I_ICECORE, 1}, {I_QUEENEYE, 1}, {I_DRAGONSCALE, 3}}},
+    {I_ABYSSARMOR, 1, ST_BENCH, C_WEAPONS, 2.5f, {{I_ABYSSHEART, 1}, {I_ABYSSSHARD, 20}, {I_ARMORDRAGON, 1}}},
+    {I_ABYSSPICK, 1, ST_BENCH, C_TOOLS, 2.0f, {{I_ABYSSSHARD, 14}, {I_PICK5, 1}}},
 };
 #define NRC ((int)(sizeof(RC) / sizeof(RC[0])))
 
@@ -607,9 +669,9 @@ enum { M_NONE, M_ZOMBIE, M_RUNNER, M_BRUTE, M_SKELETON, M_SPIDER, M_WOLF, M_BEAR
        M_PIG, M_COW, M_SHEEP, M_CHICKEN, M_RABBIT, M_DEER, M_DOG, M_GOLEM,
        M_SLIME, M_FROG, M_CROC, M_PARROT, M_PANTHER, M_SCORPION, M_CAMEL, M_PENGUIN, M_MUMMY, M_ICEZOMBIE, M_TRADER,
        M_CAVESPIDER, M_MINER, M_BAT, M_ICEGOLEM, M_SPIDERQ, M_DRAGON, M_VILLAGER, M_SMITH, M_FARMER, M_PRIEST, M_HORSE,
-       M_CAT, M_PIRATE, M_WARDEN, M_COUNT };
+       M_CAT, M_PIRATE, M_WARDEN, M_ABYSSLORD, M_DEMON, M_SHADE, M_COUNT };
 enum { K_PASSIVE, K_HOSTILE, K_NEUTRAL, K_ALLY, K_TRADER, K_VILLAGER };
-static int isBoss(int t) { return t == M_BOSS || t == M_ICEGOLEM || t == M_SPIDERQ || t == M_DRAGON; }
+static int isBoss(int t) { return t == M_BOSS || t == M_ICEGOLEM || t == M_SPIDERQ || t == M_DRAGON || t == M_ABYSSLORD; }
 typedef struct { const char *name; int spr, spr2, scale, side; float hp, speed, dmg; int kind, undead; int drop[3][4]; } MobInfo;
 static const MobInfo MI[M_COUNT] = {
     {""},
@@ -654,6 +716,9 @@ static const MobInfo MI[M_COUNT] = {
     {"Kot", SPR_CAT, SPR_CAT2, 1, 1, 14, 2.2f, 0, K_PASSIVE, 0, {{I_STRING, 1, 1, 30}}},
     {"Pirat", SPR_PIRATE, SPR_PIRATE2, 1, 0, 50, 2.5f, 12, K_HOSTILE, 0, {{I_GOLD, 1, 3, 100}, {I_EMERALD, 1, 2, 50}, {I_TREASUREMAP, 1, 1, 12}}},
     {"Strażnik Lochu", SPR_WARDEN, SPR_WARDEN2, 2, 0, 900, 2.4f, 20, K_HOSTILE, 1, {{I_DIAMOND, 3, 5, 100}, {I_TREASUREMAP, 1, 1, 100}, {I_STARMETAL, 2, 3, 100}}},
+    {"Władca Otchłani", SPR_DRAGON, SPR_DRAGON2, 3, 0, 9000, 2.6f, 38, K_HOSTILE, 0, {{I_ABYSSHEART, 1, 1, 100}, {I_ABYSSBLADE, 1, 1, 100}, {I_ABYSSSHARD, 12, 20, 100}}},
+    {"Demon", SPR_RUNNER, SPR_RUNNER2, 1, 0, 70, 4.2f, 16, K_HOSTILE, 0, {{I_ABYSSSHARD, 1, 2, 60}, {I_OBSIDIAN, 1, 2, 50}, {I_COAL, 1, 3, 60}}},
+    {"Cień", SPR_SKELETON, SPR_SKELETON2, 1, 0, 55, 3.0f, 13, K_HOSTILE, 1, {{I_ABYSSSHARD, 1, 2, 50}, {I_MANADUST, 1, 3, 60}, {I_BONE, 1, 2, 60}}},
 };
 
 /* ---------------- trading ---------------- */
@@ -666,7 +731,12 @@ static const Offer OFFERS[] = {
     {I_WOOD, 16, I_EMERALD, 1}, {I_LEATHER, 5, I_EMERALD, 1}, {I_FUR, 3, I_EMERALD, 1}, {I_BONE, 8, I_EMERALD, 1},
     {I_WOOL, 6, I_EMERALD, 1}, {I_STRING, 6, I_EMERALD, 1}, {I_COAL, 10, I_EMERALD, 1}, {I_SHELL, 4, I_EMERALD, 1},
     {I_COOKED, 5, I_EMERALD, 1}, {I_GOLD, 2, I_EMERALD, 1}, {I_PUMPKIN, 3, I_EMERALD, 1}, {I_FISH, 6, I_EMERALD, 1},
+    /* 6.2: rare stock - one of these is always the trader's last offer */
+    {I_EMERALD, 12, I_BAG1, 1}, {I_EMERALD, 6, I_SADDLE, 1}, {I_EMERALD, 5, I_HORSESHOE, 1}, {I_EMERALD, 7, I_ROD2, 1},
+    {I_EMERALD, 10, I_MANACRYSTAL, 1}, {I_EMERALD, 8, I_TREASUREMAP, 1}, {I_EMERALD, 4, I_CHERRYSAP, 2}, {I_EMERALD, 9, I_HORSEARMOR, 1},
+    {I_EMERALD, 6, I_POT_STR, 2}, {I_EMERALD, 15, I_ENCHTABLE, 1}, {I_EMERALD, 8, I_CHANDELIER, 1}, {I_EMERALD, 7, I_PIANO, 1},
 };
+#define NRARE 12
 #define NOFFERS ((int)(sizeof(OFFERS) / sizeof(OFFERS[0])))
 
 /* ---------------- effects ---------------- */
@@ -751,6 +821,10 @@ typedef struct {
     struct { int16_t x, y; uint8_t used, col; char name[18]; } marks[16];
     char chestName[MAXCHEST][14];
     int tutStep, tutDone;   /* 6.0.4: beginner tasks */
+    /* 6.2 (all zero in older saves) */
+    int hardcore, fog, wind, abyssGen, abyssBoss, horseShoe, horseArmor, lastWeatherSeason;
+    float windDir, fishRec[8], strikeT;
+    int reserved5[32];
 } State;
 #include "state_v7.h"
 static State S;

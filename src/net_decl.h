@@ -1,5 +1,5 @@
 /* multiplayer shared declarations (included before gameplay code) */
-#define NET_VER 16
+#define NET_VER 17
 #define MAXP 8
 enum { NM_NONE, NM_HOST, NM_CLIENT };
 enum { PK_NONE, PK_TCP, PK_STEAM };
@@ -8,7 +8,9 @@ enum { MSG_HELLO = 1, MSG_WELCOME, MSG_WORLD, MSG_WORLDEND, MSG_PSTATE, MSG_MOBS
        MSG_XP, MSG_PROJ, MSG_PVPHIT, MSG_PVPKILL, MSG_PVP, MSG_CFG, MSG_PING, MSG_PONG, MSG_FX, MSG_SIGN, MSG_REGPART, MSG_REGEND, MSG_CHESTBUSY, MSG_DROPADD, MSG_DROPTAKE, MSG_DROPS, MSG_RTT, MSG_RTTR, MSG_CHESTNAME, MSG_PROFILE, MSG_PROFSAVE };
 enum { MA_TAME = 1, MA_SHEAR, MA_EGG, MA_GOLEM, MA_BOSS, MA_MOUNT, MA_HORSE, MA_FEED, MA_SPAWN };
 
-typedef struct { int active; char name[24]; float x, y, tx, ty, walk; int face, held, armor, hp; double lastSeen; int kind, conn; uint64_t sid; int pflags, level, armorEnch, skin[3], ping; } NetPlayer;
+typedef struct { int active; char name[24]; float x, y, tx, ty, walk; int face, held, armor, hp; double lastSeen; int kind, conn; uint64_t sid; int pflags, level, armorEnch, skin[3], ping; uint32_t uid[2]; } NetPlayer;
+static uint32_t myUid[2];   /* 6.2: a random id of this player's game, so two players called "Gracz" never share their things */
+static int profileReady;    /* 6.2: never send our things to the host before the host's copy arrived */
 static int myPing; static float rttT;
 static int netMode = NM_NONE, myId = 0, netConnecting = 0, netWorldReady = 0;
 static NetPlayer NP[MAXP];

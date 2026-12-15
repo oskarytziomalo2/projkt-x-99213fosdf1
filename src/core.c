@@ -52,7 +52,7 @@ typedef struct {
 
 
 /* ---------------- runtime ---------------- */
-enum { MODE_TITLE, MODE_PLAY, MODE_INV, MODE_PAUSE, MODE_DEAD, MODE_HELP, MODE_NEWGAME, MODE_MAP, MODE_ACH, MODE_MP, MODE_MPLIST, MODE_MPIP, MODE_NETWAIT, MODE_MPHOST, MODE_SKIN, MODE_SPLIST, MODE_NEWWORLD, MODE_ADDSERVER, MODE_HOSTSET };
+enum { MODE_TITLE, MODE_PLAY, MODE_INV, MODE_PAUSE, MODE_DEAD, MODE_HELP, MODE_NEWGAME, MODE_MAP, MODE_ACH, MODE_MP, MODE_MPLIST, MODE_MPIP, MODE_NETWAIT, MODE_MPHOST, MODE_SKIN, MODE_SPLIST, MODE_NEWWORLD, MODE_ADDSERVER, MODE_HOSTSET, MODE_LOADING };
 static uint32_t *FB;
 static int gfxLevel = 2;   /* graphics: 0 low, 1 medium, 2 high, 3 ultra */
 static int mode = MODE_TITLE, prevMode = MODE_PLAY, wantQuit = 0, hasSave = 0;
@@ -306,8 +306,10 @@ static void drawWandHD(int wi, int x, int y, int s, int flip) {
     #undef WOP
 }
 static void drawBellIcon(int x, int y, int s);
+static int furnIcon(int item, int x, int y, int s);
 static void itemIcon(int item, int x, int y, int s) {
     if (!item) return;
+    if (furnIcon(item, x, y, s)) return;
     if (item == I_BELL) { drawBellIcon(x, y, s); return; }
     if (item >= I_BAG1 && item <= I_BAG3) {   /* backpacks: brown, bigger with each tier, with straps and a buckle */
         int t = item - I_BAG1; uint32_t body = t == 0 ? 0x8a5a2e : t == 1 ? 0x7a4a26 : 0x5e3a1e, flap = t == 0 ? 0xa8743c : t == 1 ? 0x9a6434 : 0x7a4c2a, trim = t == 2 ? 0xe0b040 : 0xc8c0b0;

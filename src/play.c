@@ -270,6 +270,7 @@ static void rightClick(int tx, int ty, int reach, float wx, float wy) {
     Slot *s = selSlot(); int item = s->item;
     int o = reach ? S.obj[ty][tx] : -1;
     int g = reach ? S.ground[ty][tx] : -1;
+    if (v13RightClick(tx, ty, reach, wx, wy)) return;
     if (v9RightClick(tx, ty, reach, wx, wy)) return;
     if (reach && o == O_BELL) { v11BellClick(); return; }
     if (item >= I_BAG1 && item <= I_BAG3) {
@@ -350,11 +351,11 @@ static void rightClick(int tx, int ty, int reach, float wx, float wy) {
         }
         return;
     }
-    if (o == O_WORKBENCH || o == O_FURNACE) { openInventory(0); return; }
+    if (o == O_WORKBENCH || o == O_FURNACE) { openInventory(8); return; }
     if (o == O_ENCHANT) { openInventory(5); sfx_play(SFX_POTION, 0.6f, 0.8f); return; }
     if (o == O_CAVEDOWN || o == O_CAVEUP) { S.px = tx + 0.5f; S.py = ty + 0.5f; S.caveCd = 0; caveTravel(); return; }
     if (item == I_TOTEMICE || item == I_BAIT || item == I_DRAGONEGG) { trySummon(item); return; }
-    if (o == O_CAULDRON) { catSelPending = C_MAGIC; openInventory(0); return; }
+    if (o == O_CAULDRON) { catSelPending = C_MAGIC; openInventory(8); return; }
     if (o == O_WELL) {
         if (item == I_SKIN_E || item == I_SKIN_F) { s->item = I_SKIN_F; s->dur = 3; sfx_play(SFX_SPLASH, 0.6f, 1); return; }
         if (item == I_BUCKET) { s->item = I_BUCKET_W; sfx_play(SFX_SPLASH, 0.6f, 1); return; }
@@ -446,7 +447,7 @@ static void rightClick(int tx, int ty, int reach, float wx, float wy) {
         }
         if (isStorage(pl) && chestNew(tx, ty) < 0) { setMsg("Za dużo skrzyń w świecie!"); return; }
         if (isStorage(pl)) { int c = chestAt(tx, ty); if (c >= 0) S.chest[c].looted = 1; }
-        S.obj[ty][tx] = pl; S.ohp[ty][tx] = OB[pl].hp;
+        S.obj[ty][tx] = pl; S.ohp[ty][tx] = OB[pl].hp; placedRotation(tx, ty, pl);
         if (!S.creative) useOne(s); burst(tx + 0.5f, ty + 0.5f, 0xb0a080, 4, 1.5f);
         sfx_play((pl == O_WALLS || pl == O_BRICKW || pl == O_FURNACE || pl == O_TOWER || pl == O_ALTAR || pl == O_WELL || pl == O_CAULDRON) ? SFX_PLACE_STONE : SFX_PLACE_WOOD, 0.8f, pv());
         return;
@@ -485,6 +486,9 @@ static void putBackHeld(void);
 static int deathBoss = 0;
 static void die(void) {
     if (playerDeadT > 0) return;
+    standUp(); fg.on = 0;
+    if (hardcoreDie()) return;
+    if (!deathCause[0]) setDmgSrc("Rany");
     /* drop everything into a grave at the death spot (unless the server keeps inventories) */
     Slot items[80]; memset(items, 0, sizeof items); int n = 0;   /* up to two graves of 40 (backpacks hold more) */
     int keep = netMode != NM_NONE && netCfg.keepInv;
@@ -509,7 +513,7 @@ static void die(void) {
     }
     lastHitBy = 255;
     deathBoss = anyBoss() > 0;
-    playerDeadT = deathBoss ? 30 : 5;
+    playerDeadT = deathBoss ? 30 : 5; onDeathStats();
     S.hp = 0; for (int e = 0; e < NEF; e++) S.eff[e] = 0; fish.on = 0; sleepFade = 0;
     sfx_play(SFX_DEATH, 1.0f, 1); hurtFlash = 1.0f; shake = 0.4f;
     burst(S.px, S.py - 0.4f, 0xc02020, 24, 4);
@@ -517,7 +521,7 @@ static void die(void) {
     if (mode != MODE_PLAY) { putBackHeld(); mode = MODE_PLAY; }
 }
 static void respawn(void) {
-    playerDeadT = 0;
+    playerDeadT = 0; onRespawnStats();
     int bed = S.hasBed && inW((int)S.bedX, (int)S.bedY) && S.obj[(int)S.bedY][(int)S.bedX] == O_BED;
     if (S.hasBed && !bed) { setMsgC("Twoje łóżko zostało zniszczone - odradzasz się na spawnie.", 0xffa060); S.hasBed = 0; }
     float x = bed ? S.bedX + 0.5f : S.spawnX, y = bed ? S.bedY + 1.5f : S.spawnY;
@@ -583,12 +587,13 @@ static void simulateWorld(float dt) {
         }
     }
     /* weather (host/singleplayer only) */
-    S.weatherT -= dt;
+    S.weatherT -= dt; v13WeatherTick(dt); abyssEnsure();
     if (S.weatherT <= 0 && netMode != NM_CLIENT) {
         int ss = seasonOf(S.day);
         S.rain = !S.rain && frand() < (ss == 2 ? 0.65f : ss == 1 ? 0.3f : 0.45f);
         S.storm = S.rain && frand() < 0.4f;
         S.weatherT = S.rain ? 60 + frand() * 90 : 150 + frand() * 200;
+        v13WeatherRoll();
     }
 }
 
@@ -650,6 +655,7 @@ static void updatePlay(Input *in, float dt) {
     if (in->down['D'] || in->down[K_RIGHT]) mx += 1;
     if (in->down['W'] || in->down[K_UP]) my -= 1;
     if (in->down['S'] || in->down[K_DOWN]) my += 1;
+    sitTick(dt, &mx, &my);
     for (int e = 0; e < NEF; e++) if (S.eff[e] > 0) { S.eff[e] -= dt; if (S.eff[e] < 0) S.eff[e] = 0; }
     float MH = maxHp();
     if (S.eff[EF_REGEN] > 0) S.hp = clampf(S.hp + 2.0f * dt, 0, MH);
@@ -664,7 +670,7 @@ static void updatePlay(Input *in, float dt) {
     v11Shift = in->down[K_SHIFT];
     int run = in->down[K_SHIFT] && S.hunger > 5 && S.thirst > 5;
     float sp = run ? 6.0f : 4.0f;
-    if (S.riding) sp = run ? 9.5f : 7.5f;
+    if (S.riding) sp = (run ? 9.5f : 7.5f) * (S.horseShoe ? 1.25f : 1);
     else if (onWater && countItem(I_SHIP) > 0) sp = run ? 10.0f : 8.0f;
     else if (onWater && countItem(I_BOAT) > 0) sp = run ? 6.8f : 5.5f;
     if (S.eff[EF_SPEED] > 0) sp *= 1.5f;
@@ -723,6 +729,7 @@ static void updatePlay(Input *in, float dt) {
         if (g0 == G_SWAMP) target -= 5;
         if (g0 == G_STONE) target -= 8;
         if (S.rain) target -= 14;
+        target += v13TempMod();
         if (g0 == G_FLOOR) target += 15;
         if (g0 == G_CARPET) target += 22;
         if (nearObj(O_CAMPFIRE, 4) || nearObj(O_FURNACE, 3) || nearObj(O_FIREPLACE, 5)) { if (target < 82) target = 82; } else if (nearObj(O_TORCH, 2)) { target += 22; if (target > 82) target = 82; }
@@ -732,13 +739,13 @@ static void updatePlay(Input *in, float dt) {
         target = clampf(target, 0, 100);
         float rate = target > S.temp ? 6.0f : 1.6f * DIFF_DRAIN[S.diff];
         if (fabsf(target - S.temp) < rate * dt) S.temp = target; else S.temp += (target > S.temp ? rate : -rate) * dt;
-        if (S.temp < 20) S.hp -= 0.9f * dt;
+        if (S.temp < 20) { S.hp -= 0.9f * dt; setDmgSrc("Zimno"); }
         if (S.temp > 96) tdrain *= 2.2f;
     }
-    S.hunger = clampf(S.hunger - 0.22f * drain * dt, 0, 100);
-    S.thirst = clampf(S.thirst - 0.30f * tdrain * dt, 0, 100);
-    if (S.hunger <= 0) S.hp -= 1.2f * dt;
-    if (S.thirst <= 0) S.hp -= 1.2f * dt;
+    S.hunger = clampf(S.hunger - 0.11f * drain * dt, 0, 100);   /* 6.2: twice as slow */
+    S.thirst = clampf(S.thirst - 0.15f * tdrain * dt, 0, 100);
+    if (S.hunger <= 0) { S.hp -= 1.2f * dt; setDmgSrc("Głód"); }
+    if (S.thirst <= 0) { S.hp -= 1.2f * dt; setDmgSrc("Pragnienie"); }
     S.toilet = clampf(S.toilet + 0.11f * DIFF_DRAIN[S.diff] * dt, 0, 100);
     if (S.toilet >= 100) S.hp -= 0.6f * dt;
     if (S.creative) { S.hp = maxHp(); S.hunger = S.thirst = 100; S.temp = 80; S.toilet = 0; S.eff[EF_POISON] = S.eff[EF_BURN] = S.eff[EF_CHILL] = 0; }
@@ -772,6 +779,7 @@ static void updatePlay(Input *in, float dt) {
     if (drinkCd > 0) drinkCd -= dt;
 
     Slot *cur = selSlot(); int ctool = cur->item ? IT[cur->item].tool : 0;
+    fishGameTick(in, dt);
     /* fishing */
     if (fish.on) {
         if (ctool != T_ROD) fish.on = 0;
@@ -781,10 +789,7 @@ static void updatePlay(Input *in, float dt) {
     Mob *mm = mobAtMouse(wx, wy);
     if (in->lmbp && ctool == T_ROD) {
         if (fish.on) {
-            if (fish.bite) {
-                int it = v9FishLoot(fish.x, fish.y);
-                giveItem(it, 1, fish.x, fish.y); if (isFishItem(it)) { S.stat[ST_FISH]++; gainXP(it == I_FISH ? 1 : 3, fish.x, fish.y); } wearTool();
-            }
+            if (fish.bite) fishGameStart(fish.x, fish.y);   /* 6.2: the catch is a little timing game */
             fish.on = 0;
         } else if (inW(tgx, tgy) && S.ground[tgy][tgx] <= G_DEEP && S.ground[tgy][tgx] >= G_WATER && hypotf(tgx + 0.5f - S.px, tgy + 0.5f - S.py) < 5) {
             fish.on = 1; fish.bite = 0; fish.x = tgx + 0.5f; fish.y = tgy + 0.5f; fish.t = (2 + frand() * 5) * (S.acc.item == I_ACC_SEA ? 0.6f : 1) * v9FishSpeed(); sfx_play(SFX_SPLASH, 0.6f, 1);
