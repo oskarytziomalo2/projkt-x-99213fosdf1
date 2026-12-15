@@ -731,7 +731,7 @@ static void updatePlay(Input *in, float dt) {
             burst(fish.x, fish.y, 0x9ad8f8, 5, 1.5f);
         }
     } else if (in->lmb && ctool == T_WAND) {
-        v10Cast(wx, wy);
+        v10Cast(wx, wy, 0);
     } else if (in->lmb && ctool == T_BOW) {
         if (atkCd <= 0) {
             if (countItem(I_ARROW) > 0) {

@@ -278,8 +278,28 @@ static uint32_t itemHeadD(int item) {
 }
 
 static int rareItem(int it);
+#include "wand_hd.h"
+static int wandIndex(int it) { return it == I_WAND_FIRE ? 0 : it == I_WAND_ICE ? 1 : it == I_WAND_BOLT ? 2 : it == I_STAFF_LIFE ? 3 : it == I_STAFF_STAR ? 4 : -1; }
+static void drawWandHD(int wi, int x, int y, int s, int flip) {
+    const uint32_t *d = WHD[wi];
+    #define WOP(i, j) ((i) >= 0 && (j) >= 0 && (i) < 16 && (j) < 16 && d[(j) * 16 + (flip ? 15 - (i) : (i))])
+    if (gfxLevel >= 1) for (int j = -1; j <= 16; j++) for (int i = -1; i <= 16; i++) {
+        if (WOP(i, j) || !(WOP(i - 1, j) || WOP(i + 1, j) || WOP(i, j - 1) || WOP(i, j + 1))) continue;
+        for (int b = 0; b < s; b++) for (int a = 0; a < s; a++) { int xx = x + i * s + a, yy = y + j * s + b; if ((unsigned)xx < SW && (unsigned)yy < SH) FB[yy * SW + xx] = mixc(FB[yy * SW + xx], 0x0a0810, 120); }
+    }
+    float pulse = sinf(gtime * 4) * 0.5f + 0.5f;
+    for (int j = 0; j < 16; j++) for (int i = 0; i < 16; i++) {
+        uint32_t c = d[j * 16 + (flip ? 15 - i : i)]; if (!c) continue;
+        int glow = (c >> 24) == 0xFE; c &= 0xffffff;
+        if (glow) c = mixc(c, 0xffffff, (int)(pulse * 110));
+        if (dimIcon) c = mixc(c, 0x303030, 150);
+        if (s == 1) px(x + i, y + j, c); else rect(x + i * s, y + j * s, s, s, c);
+    }
+    #undef WOP
+}
 static void itemIcon(int item, int x, int y, int s) {
     if (!item) return;
+    { int wi = wandIndex(item); if (wi >= 0) { drawWandHD(wi, x, y, s, 0); return; } }
     int id = IT[item].spr;
     if (gfxLevel >= 3) {   /* soft drop shadow under the icon */
         const uint8_t *d = SPRDATA + SPROFF[id]; int w = SPRW[id], h = SPRH[id];

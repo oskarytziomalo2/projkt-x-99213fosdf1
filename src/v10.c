@@ -29,50 +29,77 @@ static void magicHit(Mob *m, float dmg, int burnT, int slowT) {
 static int enemyMob(Mob *m) { int k = MI[m->type].kind; return m->type && (k == K_HOSTILE || k == K_NEUTRAL); }
 static float spellPower(void) { return (1 + 0.03f * (S.level < 30 ? S.level : 30)) * (S.eff[EF_STR] > 0 ? 1.3f : 1); }
 
-static float castCd;
-static void v10Cast(float wx, float wy) {
-    if (castCd > 0) return;
-    int it = selSlot()->item;
-    static const struct { int item, cost; float cd; } SP[5] = {{I_WAND_FIRE, 6, 0.45f}, {I_WAND_ICE, 8, 0.6f}, {I_WAND_BOLT, 14, 0.9f}, {I_STAFF_LIFE, 25, 1.5f}, {I_STAFF_STAR, 30, 1.6f}};
-    int k = -1; for (int i = 0; i < 5; i++) if (SP[i].item == it) k = i;
-    if (k < 0) return;
-    if (!S.creative && S.mana < SP[k].cost) { castCd = 0.4f; popup(S.px, S.py - 1.4f, "Za mało many!", 0x9090ff); sfx_play(SFX_CLICK, 0.6f, 0.6f); return; }
-    if (!S.creative) S.mana -= SP[k].cost;
-    castCd = SP[k].cd; swingT = 0.2f;
+static float castCd, abilCd[5];
+static const char *ABILNAME[5] = {"Ognisty pierścień", "Zamieć", "Burza", "Aura życia", "Deszcz gwiazd"};
+static const float ABILCD[5] = {5, 6, 7, 12, 8};
+static const int ABILCOST[5] = {20, 18, 25, 30, 35};
+static void chainBolt(float sx, float sy, float cx, float cy, int jumps, float dmg) {
+    Mob *hit[8] = {0}; float lx = sx, ly = sy;
+    for (int j = 0; j < jumps; j++) {
+        Mob *best = 0; float bd = j == 0 ? 3.0f : 5.0f;
+        for (int i = 0; i < MAXMOB; i++) { Mob *m = &S.mob[i]; int dup = 0; for (int q = 0; q < j; q++) if (hit[q] == m) dup = 1; if (dup || !enemyMob(m) || hypotf(m->x - S.px, m->y - S.py) > 11) continue; float d = hypotf(m->x - cx, m->y - cy); if (d < bd) { bd = d; best = m; } }
+        if (!best) break;
+        hit[j] = best; addBolt(lx, ly, best->x, best->y - 0.4f * MI[best->type].scale);
+        magicHit(best, dmg * (j ? 0.8f : 1), 0, 1); burst(best->x, best->y - 0.4f, 0xfff080, 10, 3);
+        lx = best->x; ly = best->y - 0.4f; cx = best->x; cy = best->y;
+    }
+    if (!hit[0]) addBolt(sx, sy, cx, cy);
+}
+static void shootSpell(float sx, float sy, float a, float speed, float dmg, int kind) {
+    float tx = sx + cosf(a) * 5, ty = sy + sinf(a) * 5;
+    shootArrow(sx, sy, tx, ty, speed, dmg, 0); arrows[lastArrow].owner = myId; arrows[lastArrow].kind = kind;
+    if (netMode == NM_CLIENT) { arrows[lastArrow].dmg = 0; WBuf b; wb_init(&b, MSG_ARROW); wb_f32(&b, sx); wb_f32(&b, sy); wb_f32(&b, tx); wb_f32(&b, ty); wb_f32(&b, dmg); wb_u8(&b, kind); netSendTo(0, &b, 1); }
+}
+static void dropStars(float wx, float wy, int n, float spread, float dmg) {
+    int c = 0;
+    for (int i = 0; i < 24 && c < n; i++) if (stars[i].t <= 0) { float a = frand() * 6.283f, r = c ? frand() * spread : 0; stars[i] = (Star){wx + cosf(a) * r, wy + sinf(a) * r, 0.45f + c * 0.11f, dmg, myId}; c++; }
+}
+/* alt = 0: left click (basic attack), alt = 1: right click (ability) */
+static void v10Cast(float wx, float wy, int alt) {
+    int it = selSlot()->item, wi = wandIndex(it);
+    if (wi < 0) return;
+    if (!alt && castCd > 0) return;
+    if (alt && abilCd[wi] > 0) { char b[48]; snprintf(b, sizeof b, "%s: jeszcze %.0f s", ABILNAME[wi], ceilf(abilCd[wi])); popup(S.px, S.py - 1.4f, b, 0xb0b0ff); return; }
+    static const int BASECOST[5] = {5, 4, 8, 10, 10};
+    int cost = alt ? ABILCOST[wi] : BASECOST[wi];
+    if (!S.creative && S.mana < cost) { castCd = 0.3f; popup(S.px, S.py - 1.4f, "Za mało many!", 0x9090ff); sfx_play(SFX_CLICK, 0.6f, 0.6f); return; }
+    if (!S.creative) S.mana -= cost;
+    swingT = 0.2f;
     float sx = S.px, sy = S.py - 0.5f, a0 = atan2f(wy - sy, wx - sx), pw = spellPower();
-    if (it == I_WAND_FIRE || it == I_WAND_ICE) {
-        int n = it == I_WAND_ICE ? 3 : 1, kind = it == I_WAND_ICE ? PJ_ICE : PJ_FIRE; float dmg = (it == I_WAND_ICE ? 11 : 18) * pw;
-        for (int q = 0; q < n; q++) {
-            float a = a0 + (q - (n - 1) / 2.f) * 0.16f, tx = sx + cosf(a) * 5, ty = sy + sinf(a) * 5;
-            shootArrow(sx, sy, tx, ty, it == I_WAND_ICE ? 15 : 12, dmg, 0); arrows[lastArrow].owner = myId; arrows[lastArrow].kind = kind;
-            if (netMode == NM_CLIENT) { arrows[lastArrow].dmg = 0; WBuf b; wb_init(&b, MSG_ARROW); wb_f32(&b, sx); wb_f32(&b, sy); wb_f32(&b, tx); wb_f32(&b, ty); wb_f32(&b, dmg); wb_u8(&b, kind); netSendTo(0, &b, 1); }
-        }
-        sfx_play(it == I_WAND_ICE ? SFX_CAST_ICE : SFX_CAST_FIRE, 0.8f, 0.9f + frand() * 0.2f);
-        burst(sx + cosf(a0) * 0.6f, sy + sinf(a0) * 0.6f, it == I_WAND_ICE ? 0xa0e0ff : 0xff8030, 8, 2);
-    } else if (it == I_WAND_BOLT) {
-        Mob *hit[3] = {0}; float lx = sx, ly = sy, cx = wx, cy = wy;
-        for (int j = 0; j < 3; j++) {
-            Mob *best = 0; float bd = j == 0 ? 3.0f : 4.5f;
-            for (int i = 0; i < MAXMOB; i++) { Mob *m = &S.mob[i]; if (!enemyMob(m) || m == hit[0] || m == hit[1]) continue; if (hypotf(m->x - S.px, m->y - S.py) > 10) continue; float d = hypotf(m->x - cx, m->y - cy); if (d < bd) { bd = d; best = m; } }
-            if (!best) break;
-            hit[j] = best; addBolt(lx, ly, best->x, best->y - 0.4f * MI[best->type].scale);
-            magicHit(best, 26 * pw * (j ? 0.75f : 1), 0, 1); burst(best->x, best->y - 0.4f, 0xfff080, 10, 3);
-            lx = best->x; ly = best->y - 0.4f; cx = best->x; cy = best->y;
-        }
-        if (!hit[0]) addBolt(sx, sy, sx + cosf(a0) * 4, sy + sinf(a0) * 4);
-        sfx_play(SFX_ZAP, 0.9f, 0.9f + frand() * 0.2f); shake = 0.1f;
-    } else if (it == I_STAFF_LIFE) {
-        S.hp = clampf(S.hp + 30, 0, maxHp()); burst(S.px, S.py - 0.5f, 0x60f080, 24, 3); popup(S.px, S.py - 1.4f, "+30", 0x60f080);
-        sfx_play(SFX_HEAL, 0.8f, 1);
-    } else if (it == I_STAFF_STAR) {
-        int n = 0;
-        for (int i = 0; i < 24 && n < 6; i++) if (stars[i].t <= 0) { float a = frand() * 6.283f, r = frand() * 2.2f; stars[i] = (Star){wx + cosf(a) * r, wy + sinf(a) * r, 0.5f + n * 0.12f, 30 * pw, myId}; n++; }
-        sfx_play(SFX_CAST_ICE, 0.8f, 0.6f);
+    if (!alt) {
+        static const float BCD[5] = {0.4f, 0.28f, 0.7f, 1.0f, 0.9f};
+        castCd = BCD[wi];
+        if (wi == 0) { shootSpell(sx, sy, a0, 12, 18 * pw, PJ_FIRE); sfx_play(SFX_CAST_FIRE, 0.7f, 1 + frand() * 0.2f); burst(sx + cosf(a0) * 0.6f, sy + sinf(a0) * 0.6f, 0xff8030, 6, 2); }
+        else if (wi == 1) { shootSpell(sx, sy, a0, 16, 12 * pw, PJ_ICE); sfx_play(SFX_CAST_ICE, 0.6f, 1.1f + frand() * 0.2f); }
+        else if (wi == 2) { chainBolt(sx, sy, wx, wy, 1, 24 * pw); sfx_play(SFX_ZAP, 0.7f, 1.1f); }
+        else if (wi == 3) { S.hp = clampf(S.hp + 12, 0, maxHp()); burst(S.px, S.py - 0.5f, 0x60f080, 10, 2); popup(S.px, S.py - 1.4f, "+12", 0x60f080); sfx_play(SFX_HEAL, 0.5f, 1.3f); }
+        else { dropStars(wx, wy, 1, 0, 32 * pw); sfx_play(SFX_CAST_ICE, 0.6f, 0.7f); }
+        return;
+    }
+    abilCd[wi] = ABILCD[wi]; castCd = 0.5f;
+    addRing(S.px, S.py, 2.5f, 0.5f, wi == 0 ? 0xff6020 : wi == 1 ? 0x9ae0ff : wi == 2 ? 0xfff060 : wi == 3 ? 0x60f080 : 0x9ad0ff);
+    if (wi == 0) {        /* fire ring: 14 fireballs in every direction */
+        for (int k = 0; k < 14; k++) shootSpell(sx, sy, k * 0.4488f + gtime, 10, 20 * pw, PJ_FIRE);
+        sfx_play(SFX_CAST_FIRE, 1, 0.7f); shake = 0.25f; burst(S.px, S.py - 0.5f, 0xff7020, 30, 4);
+    } else if (wi == 1) { /* blizzard: hit + slow everything around */
+        for (int i = 0; i < MAXMOB; i++) { Mob *m = &S.mob[i]; if (enemyMob(m) && hypotf(m->x - S.px, m->y - S.py) < 5) { magicHit(m, 20 * pw, 0, 6); burst(m->x, m->y - 0.5f, 0xc8f0ff, 8, 2); } }
+        for (int k = 0; k < 10; k++) shootSpell(sx, sy, k * 0.628f, 14, 10 * pw, PJ_ICE);
+        addRing(S.px, S.py, 5, 0.8f, 0xc8f0ff); sfx_play(SFX_CAST_ICE, 1, 0.5f); shake = 0.2f;
+        for (int k = 0; k < 40; k++) burst(S.px + frand() * 10 - 5, S.py + frand() * 6 - 3, 0xffffff, 1, 1);
+    } else if (wi == 2) { /* storm: a chain over 6 enemies */
+        chainBolt(sx, sy, wx, wy, 6, 32 * pw); sfx_play(SFX_ZAP, 1, 0.7f); sfx_play(SFX_THUNDER, 0.5f, 1.4f); shake = 0.3f;
+    } else if (wi == 3) { /* life aura: big heal + regeneration */
+        S.hp = clampf(S.hp + 40, 0, maxHp()); S.eff[EF_REGEN] = fmaxf(S.eff[EF_REGEN], 12);
+        burst(S.px, S.py - 0.5f, 0x60f080, 40, 4); addRing(S.px, S.py, 3.5f, 0.9f, 0x80ff90); popup(S.px, S.py - 1.4f, "+40 i Regeneracja", 0x60f080);
+        sfx_play(SFX_HEAL, 0.9f, 0.9f);
+    } else {              /* star rain */
+        dropStars(wx, wy, 10, 3.0f, 30 * pw); sfx_play(SFX_CAST_ICE, 0.9f, 0.5f);
     }
 }
 static void v10Tick(float dt) {
     manaTick(dt);
     if (castCd > 0) castCd -= dt;
+    for (int k = 0; k < 5; k++) if (abilCd[k] > 0) abilCd[k] -= dt;
     for (int i = 0; i < 12; i++) if (bolts[i].t > 0) bolts[i].t -= dt;
     for (int i = 0; i < 24; i++) if (stars[i].t > 0) {
         stars[i].t -= dt;
@@ -146,8 +173,9 @@ static int v10SignEditor(Input *in) {
 }
 
 /* ---------------- right click: mana items, bridge, signs ---------------- */
-static int v10RightClick(int tx, int ty, int reach) {
+static int v10RightClick(int tx, int ty, int reach, float wx, float wy) {
     Slot *s = selSlot(); int item = s->item;
+    if (wandIndex(item) >= 0) { v10Cast(wx, wy, 1); return 1; }
     if (item == I_POT_MANA) { S.mana = clampf(S.mana + 60, 0, maxMana()); useOne(s); giveItem(I_BOTTLE, 1, S.px, S.py); sfx_play(SFX_MANA, 0.8f, 1); burst(S.px, S.py - 0.5f, 0x8a80ff, 16, 2.5f); popup(S.px, S.py - 1.4f, "+60 many", 0xa0a0ff); return 1; }
     if (item == I_MANACRYSTAL) {
         if (S.manaCrystals >= 6) { setMsg("Masz już maksymalną manę (200)."); return 1; }
@@ -162,4 +190,10 @@ static int v10RightClick(int tx, int ty, int reach) {
     if (g == G_BRIDGE && IT[item].tool == T_AXE && !o) { S.ground[ty][tx] = G_WATER; touchTile(tx, ty); giveItem(I_BRIDGE, 1, tx + 0.5f, ty + 0.5f); sfx_play(SFX_BREAKWOOD, 0.7f, 1.2f); return 1; }
     if (o == O_SIGN) { int i = signFind(tx, ty, 1); if (i >= 0) { signEditIdx = i; } return 1; }
     return 0;
+}
+static void v10AbilHud(int x, int y) {
+    int wi = wandIndex(selSlot()->item); if (wi < 0) return;
+    char b[64];
+    if (abilCd[wi] > 0) snprintf(b, sizeof b, "PPM %s: %.0fs", ABILNAME[wi], ceilf(abilCd[wi])); else snprintf(b, sizeof b, "PPM %s (%d)", ABILNAME[wi], ABILCOST[wi]);
+    text(b, x, y, abilCd[wi] > 0 ? 0x8080a0 : 0xffe080);
 }

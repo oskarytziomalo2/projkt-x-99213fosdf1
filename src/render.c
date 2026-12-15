@@ -98,7 +98,7 @@ static void drawPlayer(int icx, int icy) {
     /* held item behind when facing up */
     int hx = S.face == 2 ? sx - 4 : S.face == 3 ? sx + 11 : S.face == 1 ? sx + 10 : sx + 10, hy = sy + 3;
     if (swingT > 0) hy -= ((int)(swingT * 20)) % 4;
-    if (s->item && S.face == 1) itemIcon(s->item, hx, hy + 2, 1);
+    if (s->item && S.face == 1 && wandIndex(s->item) < 0) itemIcon(s->item, hx, hy + 2, 1);
     drawChar(id, sx, sy, 1, flip, skinShirt, skinHair, skinSkin, hurtFlash > 0 ? 180 : 0, 0xff3030);
     if (S.armor.item) {
         uint32_t ac = itemHead(S.armor.item);
@@ -107,7 +107,15 @@ static void drawPlayer(int icx, int icy) {
             if ((unsigned)(sx + i) < SW && (unsigned)(sy + j) < SH && ((c >> 16) & 255) < 90 && (c & 255) > 120) FB[(sy + j) * SW + sx + i] = mixc(ac, c, j == 6 || i == 4 || i == 11 ? 120 : 40);
         }
     }
-    if (s->item && S.face != 1) {
+    if (s->item && wandIndex(s->item) >= 0) {   /* wands are held full size, with a glowing tip */
+        int wi = wandIndex(s->item), fl = S.face == 2, wx = S.face == 2 ? sx - 9 : sx + 7, wy = sy - 4 - (swingT > 0 ? 3 : 0);
+        if (S.face == 1) wy += 2;
+        drawWandHD(wi, wx, wy, 1, fl);
+        static const uint32_t TIPC[5] = {0xff8030, 0xa0f0ff, 0xfff060, 0x80ff90, 0xc0d8ff};
+        int tx = fl ? wx + 4 : wx + 11, ty = wy + 3; float p = sinf(gtime * 5) * 0.5f + 0.5f;
+        ellipseA(tx, ty, 3 + (int)(p * 2), 3 + (int)(p * 2), TIPC[wi], 50 + (int)(p * 50));
+        if (((int)(gtime * 12)) % 5 == 0) burst(S.px + (tx - sx - 8) / 16.f, S.py - 1 + (ty - sy - 8) / 16.f, TIPC[wi], 1, 0.6f);
+    } else if (s->item && S.face != 1) {
         const ItemInfo *I = &IT[s->item];
         const uint8_t *d = SPRDATA + SPROFF[I->spr]; int w = SPRW[I->spr], h = SPRH[I->spr];
         for (int j = 0; j < h; j += 2) for (int k = 0; k < w; k += 2) {
@@ -503,7 +511,7 @@ static void drawHUD(Input *in) {
         int need = xpNeed(S.level < 1 ? 1 : S.level);
         rect(54, 82, 64, 6, 0x101010); rect(55, 83, (int)(62 * clampf(S.xp / (float)need, 0, 1)), 4, 0x60d040);
         if (S.skillPts > 0 && ((int)(gtime * 2) & 1)) text("+K", 102, 70, 0xffe040);
-        { int mm = maxMana(); rect(8, 90, 110, 4, 0x101018); rect(9, 91, (int)(108 * clampf(S.mana / mm, 0, 1)), 2, 0x7a70ff); if (IT[selSlot()->item].tool == T_WAND) { char mb[24]; snprintf(mb, sizeof mb, "Mana %d/%d", (int)S.mana, mm); text(mb, 128, 86, 0xa0a0ff); } }
+        { int mm = maxMana(); rect(8, 90, 110, 4, 0x101018); rect(9, 91, (int)(108 * clampf(S.mana / mm, 0, 1)), 2, 0x7a70ff); if (IT[selSlot()->item].tool == T_WAND) { char mb[24]; snprintf(mb, sizeof mb, "Mana %d/%d", (int)S.mana, mm); text(mb, 128, 86, 0xa0a0ff); v10AbilHud(128, 76); } }
     }
     /* quest */
     {
