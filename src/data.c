@@ -51,13 +51,13 @@ enum { I_NONE,
        I_ROOF, I_STAIRS, I_SIGN, I_BANNER, I_LAMPPOST, I_BRIDGE, I_BELL, I_COUNT };
 
 enum { T_NONE, T_PICK, T_AXE, T_SWORD, T_HOE, T_ROD, T_BOW, T_ARMOR, T_SHOVEL, T_SHEARS, T_SPEAR, T_ACC, T_POTION, T_BUCKET, T_WAND };
-#define PL_FLOOR 100
-#define PL_GOLEM 101
-#define PL_SEED 102
-#define PL_SAPLING 103
-#define PL_CARROT 104
-#define PL_POTATO 105
-#define PL_CARPET 106
+#define PL_FLOOR 200   /* 5.9.3: were 100-106, which clashed with objects 100-106 (stairs, sign, banner, lamp post...) */
+#define PL_GOLEM 201
+#define PL_SEED 202
+#define PL_SAPLING 203
+#define PL_CARROT 204
+#define PL_POTATO 205
+#define PL_CARPET 206
 
 typedef struct { const char *name, *desc; int spr, stack, tool, tier, place; float food, drink, heal; } ItemInfo;
 
