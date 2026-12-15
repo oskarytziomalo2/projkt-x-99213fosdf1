@@ -388,38 +388,56 @@ static void chestBreak(int x, int y) {
 /* ---------------- save/load ---------------- */
 static void saveGame(void) {
     if (netMode == NM_CLIENT) { saveProfile(); return; }
-    FILE *f = fopen(curSave, "wb"); if (!f) { setMsg("Nie udało się zapisać gry!"); return; }
-    S.magic = MAGIC; fwrite(&S, sizeof S, 1, f); fclose(f); hasSave = 1;
+    /* a save from an older version is kept as a backup before it is replaced by the new format */
+    { FILE *o = fopen(curSave, "rb");
+      if (o) { fseek(o, 0, SEEK_END); long sz = ftell(o);
+        if (sz > 0 && sz != (long)sizeof(State)) { char bp[96]; snprintf(bp, sizeof bp, "%s.kopia", curSave); FILE *b = fopen(bp, "rb");
+          if (!b) { b = fopen(bp, "wb"); if (b) { fseek(o, 0, SEEK_SET); char buf[65536]; size_t r; while ((r = fread(buf, 1, sizeof buf, o)) > 0) fwrite(buf, 1, r, b); } }
+          if (b) fclose(b); }
+        fclose(o); } }
+    /* write to a temp file first, then replace - a crash while saving can no longer destroy the world */
+    char tp[96]; snprintf(tp, sizeof tp, "%s.tmp", curSave);
+    FILE *f = fopen(tp, "wb"); if (!f) { setMsg("Nie udało się zapisać gry!"); return; }
+    S.magic = MAGIC; size_t w = fwrite(&S, sizeof S, 1, f); int cl = fclose(f);
+    if (w != 1 || cl != 0) { remove(tp); setMsg("Nie udało się zapisać gry (brak miejsca?)"); return; }
+    remove(curSave); if (rename(tp, curSave) != 0) { setMsg("Nie udało się zapisać gry!"); return; }
+    hasSave = 1;
+}
+/* reads any 5.x save of the current family (exact size, a shorter 5.3-5.5 file, or the 5.0-5.2 layout) into *out */
+static int readStateFile(const char *path, State *out) {
+    FILE *f = fopen(path, "rb"); if (!f) return 0;
+    fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
+    uint32_t magic = 0; if (fread(&magic, 4, 1, f) != 1 || magic != MAGIC || sz <= 0) { fclose(f); return 0; }
+    fseek(f, 0, SEEK_SET);
+    uint8_t *buf = malloc(sz); if (!buf) { fclose(f); return 0; }
+    int ok = 0;
+    if (fread(buf, 1, sz, f) == (size_t)sz) {
+        if (sz == (long)sizeof(State)) { memcpy(out, buf, sizeof(State)); ok = 1; }
+        else if (sz < (long)sizeof(State) && sz >= (long)offsetof(State, tornX)) { memset(out, 0, sizeof(State)); memcpy(out, buf, sz); ok = 1; }
+        else {
+            /* old layout: [..st] st[64] [nst..stat] crafted[N] (pad to 4) [spawnX..reserved] */
+            size_t pre = offsetof(State, st), stOld = sizeof(Struct) * MAXSTRUCT_OLD, mid = offsetof(State, crafted) - offsetof(State, nst);
+            size_t head = pre + stOld + mid, tail = offsetof(State, tornX) - offsetof(State, spawnX);
+            static const int OLDN[2] = {146, 156};
+            for (int k = 0; k < 2 && !ok; k++) {
+                size_t off = (head + OLDN[k] + 3) & ~(size_t)3;
+                if ((long)(off + tail) != sz) continue;
+                memset(out, 0, sizeof(State)); memcpy(out, buf, pre); memcpy(out->st, buf + pre, stOld); memcpy(&out->nst, buf + pre + stOld, mid);
+                memcpy(out->crafted, buf + head, OLDN[k]); memcpy(&out->spawnX, buf + off, tail);
+                ok = 1;
+            }
+        }
+    }
+    free(buf); fclose(f);
+    return ok;
 }
 static int loadGame(void) {
     FILE *f = fopen(curSave, "rb"); if (!f) return 0;
     State *tmp = malloc(sizeof(State)); if (!tmp) { fclose(f); return 0; }
-    size_t n = fread(tmp, sizeof *tmp, 1, f); fclose(f);
-    int ok = n == 1 && tmp->magic == MAGIC;
-    if (ok) memcpy(&S, tmp, sizeof S);
-    else if (tmp->magic == MAGIC && (f = fopen(curSave, "rb"))) {
-        /* same family, shorter file (5.3 - 5.5): read what is there, the rest stays zero */
-        fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
-        if (sz < (long)sizeof(State) && sz >= (long)offsetof(State, tornX)) { memset(&S, 0, sizeof S); ok = fread(&S, 1, sz, f) == (size_t)sz; }
-        fclose(f);
-    }
-    if (!ok && tmp->magic == MAGIC) {
-        /* older 5.x layout: fewer crafted[] entries and no v9 fields */
-        f = fopen(curSave, "rb"); fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
-        /* old layout: [..st] st[64] [nst..stat] crafted[N] (pad to 4) [spawnX..reserved] */
-        size_t pre = offsetof(State, st), stOld = sizeof(Struct) * MAXSTRUCT_OLD, mid = offsetof(State, crafted) - offsetof(State, nst);
-        size_t head = pre + stOld + mid, tail = offsetof(State, tornX) - offsetof(State, spawnX);
-        static const int OLDN[2] = {146, 156};
-        uint8_t *buf = malloc(sz > 0 ? sz : 1);
-        if (buf && fread(buf, 1, sz, f) == (size_t)sz) for (int k = 0; k < 2 && !ok; k++) {
-            size_t off = (head + OLDN[k] + 3) & ~(size_t)3;
-            if ((long)(off + tail) != sz) continue;
-            memset(&S, 0, sizeof S); memcpy(&S, buf, pre); memcpy(S.st, buf + pre, stOld); memcpy(&S.nst, buf + pre + stOld, mid);
-            memcpy(S.crafted, buf + head, OLDN[k]); memcpy(&S.spawnX, buf + off, tail);
-            ok = 1;
-        }
-        free(buf); fclose(f);
-    }
+    memset(tmp, 0, sizeof(State));
+    size_t n = fread(tmp, 4, 1, f); fclose(f); (void)n;
+    int ok = 0;
+    if (tmp->magic == MAGIC) ok = readStateFile(curSave, &S);
     else if (tmp->magic == MAGIC_V5 || tmp->magic == MAGIC_V4) {
         /* upgrade an older save (game 3.x / 4.x): convert field by field, then add caves, villages and islands */
         f = fopen(curSave, "rb"); fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);

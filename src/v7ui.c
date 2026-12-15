@@ -14,8 +14,7 @@ static void scanWorlds(void) {
         WorldInfo *w = &worlds[k];
         uint32_t m = 0; size_t got = fread(&m, 4, 1, f);
         if (got == 1 && m == MAGIC && tmp) {
-            fseek(f, 0, SEEK_SET);
-            if (fread(tmp, sizeof(State), 1, f) == 1) {
+            if (readStateFile(p, tmp)) {
                 w->exists = 1; w->ver = 6; w->creative = tmp->creative; w->diff = tmp->diff; w->day = tmp->day; w->level = tmp->level; w->playTime = tmp->playTime;
                 snprintf(w->name, sizeof w->name, "%s", tmp->worldName[0] ? tmp->worldName : "Mój świat");
             }
@@ -28,7 +27,10 @@ static void scanWorlds(void) {
     }
     free(tmp);
 }
-static int freeSlot(void) { for (int k = 0; k < MAXSLOT; k++) if (!worlds[k].exists) return k; return -1; }
+static int freeSlot(void) {   /* never hand out a slot whose file exists, even if we could not read it */
+    for (int k = 0; k < MAXSLOT; k++) { if (worlds[k].exists) continue; char p[80]; slotPath(k, p, sizeof p); FILE *f = fopen(p, "rb"); if (f) { fclose(f); continue; } return k; }
+    return -1;
+}
 static void fmtTime(float s, char *b, int n) {
     int m = (int)(s / 60); if (m < 60) snprintf(b, n, "%d min", m); else snprintf(b, n, "%d godz. %d min", m / 60, m % 60);
 }
