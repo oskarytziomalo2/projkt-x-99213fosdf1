@@ -111,13 +111,14 @@ static void netRecvChestName(RBuf *r, int from) {
     if (netMode == NM_HOST) { WBuf b; wb_init(&b, MSG_CHESTNAME); wb_u16(&b, x); wb_u16(&b, y); wb_put(&b, nm, 14); netBroadcast(&b, 1, from); }
 }
 static void chestNameUI(Input *in) {
-    int c = openChest; if (c < 0) return;
+    int c = openChest; if (c < 0) { chestNaming = 0; return; }
     if (chestNaming) {
         textEdit(in, chestNameBuf, sizeof chestNameBuf, 0);
         rect(306, 30, 220, 14, 0x101010); rectO(306, 30, 220, 14, 0xffe080);
         char b[40]; snprintf(b, sizeof b, "%s%s", chestNameBuf, ((int)(gtime * 2) & 1) ? "_" : ""); text(b, 310, 33, 0xffffff);
         if (uiBtn(in, "OK", 530, 29, 40, 16, 0x3a7a34, 1) || in->pressed[K_ENTER]) { memcpy(S.chestName[c], chestNameBuf, 14); S.chestName[c][13] = 0; chestNaming = 0; chestNameSend(c); sfx_play(SFX_CLICK, 0.8f, 1.2f); }
-        in->pressed[K_ESC] = in->pressed['E'] = in->pressed[K_TAB] = 0;   /* typing must not close the chest */
+        if (in->pressed[K_ESC]) chestNaming = 0;   /* Esc: cancel the name, the chest stays open */
+        in->pressed[K_ESC] = in->pressed['E'] = in->pressed[K_TAB] = in->pressed['C'] = in->pressed['K'] = 0;   /* typing must not close the chest */
         return;
     }
     text(S.chestName[c][0] ? S.chestName[c] : "Skrzynia", 306, 34, 0xffe080);

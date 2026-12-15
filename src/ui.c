@@ -362,7 +362,7 @@ static void drawInventory(Input *in, float dt) {
         if (invTab == 3) drawSkillsTab(in); else if (invTab == 4) drawAchTab(in); else if (invTab == 7) drawCreativeTab(in); else drawCrafting(in, dt);
     }
     if (hov >= 0 && (in->lmbp || in->rmbp)) { clickSlot(in, hov); sfx_play(SFX_CLICK, 0.6f, 0.7f); }
-    if (hov >= 0 && hov < NINV && !held.item) for (int k = 0; k < 9; k++) if (in->pressed['1' + k] && hov != k) { Slot t = INV(k); INV(k) = INV(hov); INV(hov) = t; }
+    if (hov >= 0 && hov < NINV && !held.item && !chestNaming) for (int k = 0; k < 9; k++) if (in->pressed['1' + k] && hov != k) { Slot t = INV(k); INV(k) = INV(hov); INV(hov) = t; }
     for (int i = 0; i < 96; i++) if (uparts[i].t > 0) {
         UPart *p = &uparts[i]; p->t -= dt; p->x += p->vx * dt; p->y += p->vy * dt; p->vy += 200 * dt;
         rect((int)p->x, (int)p->y, 2, 2, p->c);
@@ -663,7 +663,7 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
     }
     if (netMode == NM_CLIENT && (mode == MODE_INV || mode == MODE_PAUSE || mode == MODE_MAP || mode == MODE_ACH)) updateArrows(dt);
     updateMusicMood();
-    if (in->pressed['N'] && mode != MODE_INV) {
+    if (in->pressed['N'] && mode != MODE_INV && markEdit < 0 && !chatOpen) {
         if (musicVol) { volBeforeMute = musicVol; musicVol = 0; } else musicVol = volBeforeMute ? volBeforeMute : 6;
         saveSettings(); setMsgC(volLabel(), 0xa0e0ff);
     }
@@ -728,7 +728,7 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
         break;
     case MODE_INV:
         drawWorld(); applyLighting();
-        if (in->pressed[K_ESC] || in->pressed['E'] || in->pressed[K_TAB] || (in->pressed['C'] && invTab == 0) || (in->pressed['K'] && invTab == 3)) {
+        if (!chestNaming && (in->pressed[K_ESC] || in->pressed['E'] || in->pressed[K_TAB] || (in->pressed['C'] && invTab == 0) || (in->pressed['K'] && invTab == 3))) {
             putBackHeld();
             if (netMode == NM_CLIENT && invTab == 1 && openChest >= 0) netChestSync(1);
             mode = MODE_PLAY; openChest = -1; craftLeft = 0; tradeMob = -1; break;
