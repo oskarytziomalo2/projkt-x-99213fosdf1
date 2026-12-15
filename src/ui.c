@@ -262,12 +262,13 @@ static void drawCrafting(Input *in, float dt) {
 }
 
 static void drawChestTab(Input *in) {
-    text("Skrzynia", 306, 34, 0xffe080);
+    chestNameUI(in);
     text("Shift+LPM - szybkie przenoszenie", 306, 50, 0xa0a090);
     panel(332, 68, 6 * 30 + 10, 3 * 30 + 10, 0x241f18);
     if (uiBtn(in, "Weź wszystko", 332, 172, 120, 22, 0x3a6a54, 1)) for (int i = 0; i < 18; i++) moveStack(&S.chest[openChest].s[i], 0, NINV);
     if (uiBtn(in, "Włóż wszystko", 460, 172, 120, 22, 0x6a5a3a, 1)) for (int i = 9; i < NINV; i++) moveStack(&INV(i), SLOT_CHEST, SLOT_CHEST + 18);
-    textWrap("Skrzynie chronią twoje rzeczy. Po zniszczeniu skrzyni jej zawartość trafi do twojego plecaka.", 306, 210, 50, 0xb0a890);
+    if (uiBtn(in, "Wrzuć pasujące", 332, 198, 248, 22, 0x4a5a7a, 1)) chestDepositMatching();
+    textWrap("Wrzuć pasujące: przenosi z plecaka (bez paska 1-9) wszystko, czego ta skrzynia już trochę ma.", 306, 230, 50, 0xb0a890);
 }
 
 static void traderOffers(int seed, int *out) {
@@ -454,6 +455,7 @@ static void drawLogo(int cx, int y) {
     }
 }
 static void drawTitle(Input *in) {
+    if (gfxPanel) { drawTitleBg(); drawGfxPanel(in); return; }
     drawTitleBg();
     { int ly = 34 + (int)lroundf(sinf(gtime * 1.3f) * 2);   /* logo glow pulse */
       float p = 0.5f + 0.5f * sinf(gtime * 2.1f);
@@ -473,7 +475,7 @@ static void drawTitle(Input *in) {
     if (btn(in, "Jak grać (F1)", SW / 2, y, 150)) { prevMode = MODE_TITLE; mode = MODE_HELP; } y += 28;
     if (btn(in, volLabel(), SW / 2 - 78, y, 150)) cycleVolume();
     if (btn(in, sfxLabel(), SW / 2 + 78, y, 150)) cycleSfx(); y += 28;
-    if (btn(in, gfxLabel(), SW / 2 - 78, y, 150)) cycleGfx();
+    if (btn(in, gfxLabel(), SW / 2 - 78, y, 150)) gfxPanel = 1;
     if (btn(in, fsLabel(), SW / 2 + 78, y, 150)) toggleFs(); y += 28;
     if (btn(in, "Wyjście", SW / 2, y, 150)) wantQuit = 1;
     if (mode != MODE_HELP) textC("Deepwild " GAME_VERSION, SW / 2, SH - 16, 1, 0x90a080);
@@ -582,7 +584,7 @@ static void drawNetWait(Input *in) {
 /* ---------------- settings / music ---------------- */
 #define SETFILE DIR_SET "/minesurvival_settings.txt"
 static int volBeforeMute = 6;
-static void saveSettings(void) { FILE *f = fopen(SETFILE, "w"); if (f) { fprintf(f, "muzyka %d\ndzwieki %d\nkoszulka %d\nwlosy %d\nskora %d\ngrafika %d\npelny_ekran %d\nminimapa %d\n", musicVol, sfxVol, skinShirt, skinHair, skinSkin, gfxLevel, fullscreenPref, minimapOn); fclose(f); } }
+static void saveSettings(void) { FILE *f = fopen(SETFILE, "w"); if (f) { fprintf(f, "muzyka %d\ndzwieki %d\nkoszulka %d\nwlosy %d\nskora %d\ngrafika %d\npelny_ekran %d\nminimapa %d\njasnosc %d\npylki %d\nmgla %d\nchmury %d\nswiecenie %d\nopady %d\n", musicVol, sfxVol, skinShirt, skinHair, skinSkin, gfxLevel, fullscreenPref, minimapOn, optBright, optPollen, optFog, optClouds, optGlow, optRainFx); fclose(f); } }
 static void loadSettings(void) {
     FILE *f = fopen(SETFILE, "r"); int v;
     if (f) { if (fscanf(f, " muzyka %d", &v) == 1 && v >= 0 && v <= 10) musicVol = v; if (fscanf(f, " dzwieki %d", &v) == 1 && v >= 0 && v <= 10) sfxVol = v;
@@ -590,6 +592,9 @@ static void loadSettings(void) {
         if (fscanf(f, " grafika %d", &v) == 1 && v >= 0 && v <= 3) gfxLevel = v;
         if (fscanf(f, " pelny_ekran %d", &v) == 1 && v >= 0 && v <= 1) fullscreenPref = v;
         if (fscanf(f, " minimapa %d", &v) == 1 && v >= 0 && v <= 1) minimapOn = v;
+        if (fscanf(f, " jasnosc %d", &v) == 1 && v >= 50 && v <= 150) optBright = v;
+        if (fscanf(f, " pylki %d", &v) == 1) optPollen = v != 0; if (fscanf(f, " mgla %d", &v) == 1) optFog = v != 0; if (fscanf(f, " chmury %d", &v) == 1) optClouds = v != 0;
+        if (fscanf(f, " swiecenie %d", &v) == 1) optGlow = v != 0; if (fscanf(f, " opady %d", &v) == 1) optRainFx = v != 0;
         fclose(f); }
 }
 static void cycleSfx(void) { sfxVol = sfxVol >= 10 ? 0 : sfxVol + 2; if (sfxVol > 10) sfxVol = 10; saveSettings(); sfx_play(SFX_PICKUP, 0.8f, 1); }
@@ -648,7 +653,8 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
     }
 
     netTick(dt);
-    if (mode != MODE_TITLE && mode < MODE_MP) { dropsTick(dt); if (mode == MODE_PLAY) v11Sanity(); }
+    tabDown = in->down[K_TAB] && netMode != NM_NONE && (mode == MODE_PLAY);
+    if (mode != MODE_TITLE && mode < MODE_MP) { fxTick(dt); dropsTick(dt); if (mode == MODE_PLAY) v11Sanity(); }
     bossAllDeadCheck();
     if ((mode == MODE_INV || mode == MODE_MAP || mode == MODE_PAUSE || mode == MODE_ACH) && S.hp <= 0 && playerDeadT <= 0) die();
     if (netMode == NM_HOST && (mode == MODE_INV || mode == MODE_PAUSE || mode == MODE_MAP || mode == MODE_HELP || mode == MODE_ACH)) {
@@ -680,7 +686,7 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
         if (signEditIdx >= 0) {
             Input z; memset(&z, 0, sizeof z); z.mx = in->mx; z.my = in->my;
             updatePlay(&z, dt);
-            drawWorld(); drawAmbientFx(); applyLighting(); drawFireflies(); drawWeather(); drawRemoteTags();
+            drawWorld(); drawAmbientFx(); applyLighting(); drawFireflies(); if (optRainFx) drawWeather(); drawRemoteTags();
             if (mode == MODE_PLAY) drawHUD(in);
             v10SignEditor(in);
             break;
@@ -691,7 +697,7 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
             else if (in->pressed[K_ESC]) { chatOpen = 0; chatBuf[0] = 0; }
             Input z; memset(&z, 0, sizeof z); z.mx = in->mx; z.my = in->my;
             updatePlay(&z, dt);
-            drawWorld(); drawAmbientFx(); applyLighting(); drawFireflies(); drawWeather(); drawRemoteTags();
+            drawWorld(); drawAmbientFx(); applyLighting(); drawFireflies(); if (optRainFx) drawWeather(); drawRemoteTags();
             if (mode == MODE_PLAY) drawHUD(in);
             drawFlyers(dt);
             break;
@@ -699,14 +705,14 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
         if (in->pressed['T'] && netMode != NM_NONE) { chatOpen = 1; chatBuf[0] = 0; break; }
         if (playerDeadT <= 0 && in->pressed['K']) { openInventory(3); break; }
         if (in->pressed[K_ESC]) { mode = MODE_PAUSE; break; }
-        if (playerDeadT <= 0 && (in->pressed['E'] || in->pressed[K_TAB])) { openInventory(0); break; }
+        if (playerDeadT <= 0 && (in->pressed['E'] || (in->pressed[K_TAB] && netMode == NM_NONE))) { openInventory(0); break; }
         if (playerDeadT <= 0 && in->pressed['C']) { openInventory(0); break; }
         if (in->pressed['M']) { if (countItem(I_MAP) > 0) mode = MODE_MAP; else setMsgC("Nie masz mapy! Jedyna mapa świata leży w skrzyni w jednej z budowli.", 0xffb080); break; }
         if (in->pressed[K_F1]) { prevMode = MODE_PLAY; mode = MODE_HELP; break; }
         if (in->pressed['J']) { minimapOn = !minimapOn; saveSettings(); setMsg(minimapOn ? "Minimapa włączona (J)" : "Minimapa wyłączona (J)"); }
         if (in->pressed[K_F5]) { saveGame(); setMsg("Gra zapisana."); }
         updatePlay(in, dt);
-        drawWorld(); drawAmbientFx(); applyLighting(); drawFireflies(); drawWeather(); drawRemoteTags();
+        drawWorld(); drawAmbientFx(); applyLighting(); drawFireflies(); if (optRainFx) drawWeather(); drawRemoteTags();
         if (lightningT > 0) { rectA(0, 0, SW, SH, 0xf0f4ff, (int)(lightningT * 500)); lightningT -= dt; }
         if (playerDeadT > 0) {
             for (int i = 0; i < SW * SH; i++) { uint32_t c = FB[i]; uint32_t g = (((c >> 16) & 255) * 3 + ((c >> 8) & 255) * 5 + (c & 255) * 2) / 10; FB[i] = mixc(g * 0x10101, 0x400000, 70); }
@@ -733,15 +739,17 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
         break;
     case MODE_MAP:
         if (in->wheel) { mapZoom -= in->wheel; if (mapZoom < 0) mapZoom = 0; if (mapZoom > 2) mapZoom = 2; }
-        if (in->lmb && mapDragging) { mapPanX -= (in->mx - mapLastMX) * mapScale(); mapPanY -= (in->my - mapLastMY) * mapScale(); }
+        { int editing = mapMarkersInput(in);
+        if (!editing && in->lmb && mapDragging) { mapPanX -= (in->mx - mapLastMX) * mapScale(); mapPanY -= (in->my - mapLastMY) * mapScale(); }
         mapDragging = in->lmb; mapLastMX = in->mx; mapLastMY = in->my;
-        if (in->pressed[' ']) mapPanX = mapPanY = 0;
+        if (!editing && in->pressed[' ']) mapPanX = mapPanY = 0;
         drawWorld(); applyLighting(); drawBigMap();
-        if (in->pressed['M'] || in->pressed[K_ESC]) { mode = MODE_PLAY; mapPanX = mapPanY = 0; }
+        if (!editing && (in->pressed['M'] || in->pressed[K_ESC])) { mode = MODE_PLAY; mapPanX = mapPanY = 0; } }
         break;
     case MODE_PAUSE:
         drawWorld(); applyLighting();
         rectA(0, 0, SW, SH, 0, 170);
+        if (gfxPanel) { drawGfxPanel(in); break; }
         textC("PAUZA", SW / 2, 30, 3, 0xffffff);
         if (netMode != NM_NONE) {
             char ip[128]; static char ipCache[128]; static int ipDone = 0; if (!ipDone) { netLocalIP(ipCache, sizeof ipCache); ipDone = 1; } snprintf(ip, sizeof ip, "Twoje IP: %s (port 27015)", ipCache);
@@ -757,7 +765,7 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
             if (btn(in, minimapOn ? "Minimapa: wł." : "Minimapa: wył.", SW / 2 + 60, y, 116)) { minimapOn = !minimapOn; saveSettings(); } y += 26;
             if (btn(in, volLabel(), SW / 2 - 60, y, 116)) cycleVolume();
             if (btn(in, sfxLabel(), SW / 2 + 60, y, 116)) cycleSfx(); y += 26;
-            if (btn(in, gfxLabel(), SW / 2 - 60, y, 116)) cycleGfx();
+            if (btn(in, gfxLabel(), SW / 2 - 60, y, 116)) gfxPanel = 1;
             if (btn(in, fullscreenPref ? "Pełny ekran" : "Okno", SW / 2 + 60, y, 116)) toggleFs(); y += 26;
             if (btn(in, netMode == NM_HOST ? "Zapisz i zakończ serwer" : "Rozłącz się", SW / 2, y, 236)) {
                 saveGame(); netStop(1); mode = MODE_TITLE; tcWorldDirty = 1; for (int i = 0; i < MAXMOB; i++) S.mob[i].type = 0; checkSave();
@@ -776,7 +784,7 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
         else if (btn(in, minimapOn ? "Minimapa: wł." : "Minimapa: wył.", SW / 2 + 60, 196, 116)) { minimapOn = !minimapOn; saveSettings(); }
         else if (btn(in, volLabel(), SW / 2 - 60, 224, 116)) cycleVolume();
         else if (btn(in, sfxLabel(), SW / 2 + 60, 224, 116)) cycleSfx();
-        else if (btn(in, gfxLabel(), SW / 2 - 60, 252, 116)) cycleGfx();
+        else if (btn(in, gfxLabel(), SW / 2 - 60, 252, 116)) gfxPanel = 1;
         else if (btn(in, fullscreenPref ? "Pełny ekran" : "Okno", SW / 2 + 60, 252, 116)) toggleFs();
         else if (btn(in, "Zapisz i wyjdź do menu", SW / 2, 284, 236)) { saveGame(); mode = MODE_TITLE; tcWorldDirty = 1; for (int i = 0; i < MAXMOB; i++) S.mob[i].type = 0; }
         break;
@@ -808,6 +816,7 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
         else if (btn(in, "Menu główne", SW / 2, 220, 180) || in->pressed[K_ESC]) { mode = MODE_TITLE; tcWorldDirty = 1; }
         break; }
     }
+    applyBrightness();
     if (openChest >= 0 && mode != MODE_INV) { if (netMode == NM_CLIENT) netChestSync(1); openChest = -1; }
     tooltipFlush();
 }

@@ -73,7 +73,7 @@ static int decodeRegion(int rx, int ry, const uint8_t *b, int len) {
 #define REGMAX (2 * 4 * (RS * RS * 2 + 4))
 static uint8_t *buildWorldSnapshot(int *outLen) {
     int ng = 0; for (int j = 0; j < NREG; j++) for (int i = 0; i < NREG; i++) ng += S.regionGen[j][i] != 0;
-    uint8_t *buf = malloc((size_t)ng * REGMAX + sizeof(Struct) * MAXSTRUCT + MAXCHEST * 4 + 65536);
+    uint8_t *buf = malloc((size_t)ng * REGMAX + sizeof(Struct) * MAXSTRUCT + MAXCHEST * 18 + 65536);
     int o = 0;
     #define PUT(p, n) do { memcpy(buf + o, p, n); o += n; } while (0)
     int32_t hdr[8] = {MAGIC8, WW, WH, S.day, S.diff, S.rain, S.storm, S.nst};
@@ -85,6 +85,7 @@ static uint8_t *buildWorldSnapshot(int *outLen) {
     int nc = 0; for (int i = 0; i < MAXCHEST; i++) if (S.chest[i].used) nc++;
     PUT(&nc, 4);
     for (int i = 0; i < MAXCHEST; i++) if (S.chest[i].used) { int16_t xy[2] = {S.chest[i].x, S.chest[i].y}; PUT(xy, 4); }
+    for (int i = 0; i < MAXCHEST; i++) if (S.chest[i].used) PUT(S.chestName[i], 14);
     #undef PUT
     *outLen = o; return buf;
 }
@@ -107,6 +108,7 @@ static int applyWorldSnapshot(const uint8_t *b, int len) {
     memset(S.chest, 0, sizeof S.chest);
     int nc = 0; GET(&nc, 4);
     for (int i = 0; i < nc && i < MAXCHEST; i++) { int16_t xy[2]; GET(xy, 4); S.chest[i].used = 1; S.chest[i].looted = 1; S.chest[i].x = xy[0]; S.chest[i].y = xy[1]; }
+    for (int i = 0; i < nc && i < MAXCHEST; i++) { GET(S.chestName[i], 14); S.chestName[i][13] = 0; }
     #undef GET
     return 1;
 }
@@ -154,7 +156,8 @@ static int netHostDedicatedFlag(void);
 #define MPFILE DIR_SET "/minesurvival_mp_gracz.dat"
 typedef struct { uint32_t magic; Slot inv[36]; Slot armor, acc; float hp, hunger, thirst; int quest, stat[Q_STATS]; uint8_t crafted[256]; char name[24]; uint8_t explored[800][50]; float bedX, bedY; int hasBed;
                  int xp, level, skillPts, skill[8]; uint32_t ach[2]; int vqType, vqItem, vqNeed, vqHave, vqReward, vqVillage, riding, horseSeed;
-                 int bagLevel; Slot bag[27]; } MPProfile;   /* 5.9.6: backpack at the end; older files are just shorter */
+                 int bagLevel; Slot bag[27];
+                 int markTrack; struct { int16_t x, y; uint8_t used, col; char name[18]; } marks[16]; } MPProfile;   /* 5.9.6: backpack at the end; older files are just shorter */
 static void saveProfile(void) {
     static MPProfile p; memset(&p, 0, sizeof p); p.magic = MAGIC;
     memcpy(p.inv, S.inv, sizeof p.inv); p.armor = S.armor; p.acc = S.acc; p.hp = S.hp; p.hunger = S.hunger; p.thirst = S.thirst;
@@ -162,7 +165,7 @@ static void saveProfile(void) {
     p.bedX = S.bedX; p.bedY = S.bedY; p.hasBed = S.hasBed;
     p.xp = S.xp; p.level = S.level; p.skillPts = S.skillPts; memcpy(p.skill, S.skill, sizeof p.skill); memcpy(p.ach, S.ach, sizeof p.ach);
     p.vqType = S.vqType; p.vqItem = S.vqItem; p.vqNeed = S.vqNeed; p.vqHave = S.vqHave; p.vqReward = S.vqReward; p.vqVillage = S.vqVillage; p.riding = S.riding; p.horseSeed = S.horseSeed;
-    p.bagLevel = S.bagLevel; memcpy(p.bag, S.bag, sizeof p.bag);
+    p.bagLevel = S.bagLevel; memcpy(p.bag, S.bag, sizeof p.bag); p.markTrack = S.markTrack; memcpy(p.marks, S.marks, sizeof p.marks);
     FILE *f = fopen(MPFILE, "wb"); if (f) { fwrite(&p, sizeof p, 1, f); fclose(f); }
 }
 #define OLDPROF(N) typedef struct { uint32_t magic; Slot inv[36]; Slot armor, acc; float hp, hunger, thirst; int quest, stat[Q_STATS]; uint8_t crafted[N]; char name[24]; uint8_t explored[800][50]; float bedX, bedY; int hasBed; \
@@ -179,7 +182,7 @@ static int loadProfile(void) {
     fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
     int ok = 0; memset(&p, 0, sizeof p);
     if (sz == (long)sizeof p) ok = fread(&p, sizeof p, 1, f) == 1 && p.magic == MAGIC;
-    else if (sz == (long)offsetof(MPProfile, bagLevel)) ok = fread(&p, sz, 1, f) == 1 && p.magic == MAGIC;   /* before 5.9.6 */
+    else if (sz == (long)offsetof(MPProfile, bagLevel) || sz == (long)offsetof(MPProfile, markTrack)) ok = fread(&p, sz, 1, f) == 1 && p.magic == MAGIC;   /* older, shorter files */
     else { CONVPROF(146) CONVPROF(156) }
     fclose(f);
     if (!ok) return 0;
@@ -189,6 +192,7 @@ static int loadProfile(void) {
     S.xp = p.xp; S.level = p.level < 1 ? 1 : p.level; S.skillPts = p.skillPts; memcpy(S.skill, p.skill, sizeof p.skill); memcpy(S.ach, p.ach, sizeof p.ach);
     S.vqType = p.vqType; S.vqItem = p.vqItem; S.vqNeed = p.vqNeed; S.vqHave = p.vqHave; S.vqReward = p.vqReward; S.vqVillage = p.vqVillage; S.riding = p.riding; S.horseSeed = p.horseSeed;
     S.bagLevel = p.bagLevel >= 0 && p.bagLevel <= 3 ? p.bagLevel : 0; memcpy(S.bag, p.bag, sizeof S.bag);
+    S.markTrack = p.markTrack; memcpy(S.marks, p.marks, sizeof S.marks);
     if (S.hp > maxHp()) S.hp = maxHp();
     return 1;
 }
@@ -270,7 +274,7 @@ static void netSendPState(void) {
     if (netMode == NM_CLIENT) {
         wb_u8(&b, 1); wb_u8(&b, myId); wb_f32(&b, S.px); wb_f32(&b, S.py); wb_u8(&b, S.face); wb_u8(&b, walkT > 0 ? ((int)walkT & 1) + 1 : 0);
         wb_u8(&b, selSlot()->item); wb_u8(&b, S.armor.item); wb_u8(&b, playerDeadT > 0 ? 0 : (int)clampf(S.hp * 100 / maxHp(), 1, 100));
-        wb_u8(&b, (playerOnWater() && !S.riding ? 1 : 0) | (S.riding ? 2 : 0)); wb_u8(&b, S.level); wb_u8(&b, S.armor.ench);
+        wb_u8(&b, (playerOnWater() && !S.riding ? 1 : 0) | (S.riding ? 2 : 0)); wb_u8(&b, S.level); wb_u8(&b, S.armor.ench); wb_u16(&b, myPing);
         netSendTo(0, &b, 0);
     } else {
         if (!dedicated) { NP[0].x = S.px; NP[0].y = S.py; } NP[0].face = S.face; NP[0].walk = walkT > 0 ? ((int)walkT & 1) + 1 : 0; NP[0].held = selSlot()->item; NP[0].armor = S.armor.item; NP[0].hp = playerDeadT > 0 ? 0 : (int)clampf(S.hp * 100 / maxHp(), 1, 100);
@@ -279,7 +283,7 @@ static void netSendPState(void) {
         wb_u8(&b, n);
         for (int i = 0; i < MAXP; i++) if (NP[i].active) {
             wb_u8(&b, i); wb_f32(&b, NP[i].x); wb_f32(&b, NP[i].y); wb_u8(&b, NP[i].face); wb_u8(&b, (int)NP[i].walk);
-            wb_u8(&b, NP[i].held); wb_u8(&b, NP[i].armor); wb_u8(&b, NP[i].hp); wb_u8(&b, NP[i].pflags); wb_u8(&b, NP[i].level);
+            wb_u8(&b, NP[i].held); wb_u8(&b, NP[i].armor); wb_u8(&b, NP[i].hp); wb_u8(&b, NP[i].pflags); wb_u8(&b, NP[i].level); wb_u16(&b, i == 0 ? 0 : NP[i].ping);
         }
         netBroadcast(&b, 0, -1);
     }
@@ -468,7 +472,7 @@ static void netHandle(int from, int kind, int conn, uint64_t sid, const uint8_t 
         NetPlayer *p = &NP[from]; p->lastSeen = netTime;
         switch (type) {
         case MSG_PSTATE: { rb_u8(&r); rb_u8(&r); p->tx = rb_f32(&r); p->ty = rb_f32(&r); p->face = rb_u8(&r); p->walk = rb_u8(&r); p->held = rb_u8(&r); p->armor = rb_u8(&r); p->hp = rb_u8(&r);
-            p->pflags = rb_u8(&r); p->level = rb_u8(&r); p->armorEnch = rb_u8(&r);
+            p->pflags = rb_u8(&r); p->level = rb_u8(&r); p->armorEnch = rb_u8(&r); p->ping = rb_u16(&r);
             if (!isfinite(p->tx) || !isfinite(p->ty) || !inW((int)p->tx, (int)p->ty)) { p->tx = p->x; p->ty = p->y; }
             if (hypotf(p->tx - p->x, p->ty - p->y) > 8) { p->x = p->tx; p->y = p->ty; } break; }
         case MSG_TILES: {
@@ -537,6 +541,8 @@ static void netHandle(int from, int kind, int conn, uint64_t sid, const uint8_t 
             int g = graveNew(tx, ty, p->name); memcpy(S.graves[g].s, items, sizeof items); S.obj[ty][tx] = O_GRAVE; S.ohp[ty][tx] = 0;
             break; }
         case MSG_DROPADD: dropRecvAdd(&r, from); break;
+        case MSG_CHESTNAME: netRecvChestName(&r, from); break;
+        case MSG_RTT: { float t = rb_f32(&r); WBuf w; wb_init(&w, MSG_RTTR); wb_f32(&w, t); netSendTo(from, &w, 1); break; }
         case MSG_DROPTAKE: dropRecvTake(&r, from); break;
         case MSG_GRAVETAKE: {
             int x = rb_u16(&r), y = rb_u16(&r), g = graveAt(x, y);
@@ -580,8 +586,9 @@ static void netHandle(int from, int kind, int conn, uint64_t sid, const uint8_t 
     case MSG_PSTATE: {
         int cnt = rb_u8(&r);
         for (int k = 0; k < cnt; k++) {
-            int id = rb_u8(&r); float x = rb_f32(&r), y = rb_f32(&r); int face = rb_u8(&r), walk = rb_u8(&r), held_ = rb_u8(&r), arm = rb_u8(&r), hp = rb_u8(&r), pf = rb_u8(&r), lv = rb_u8(&r);
+            int id = rb_u8(&r); float x = rb_f32(&r), y = rb_f32(&r); int face = rb_u8(&r), walk = rb_u8(&r), held_ = rb_u8(&r), arm = rb_u8(&r), hp = rb_u8(&r), pf = rb_u8(&r), lv = rb_u8(&r), pg = rb_u16(&r);
             if (id >= MAXP || id == myId) continue;
+            NP[id].ping = pg;
             NetPlayer *p = &NP[id]; p->active = 1; p->tx = x; p->ty = y; p->face = face; p->walk = walk; p->held = held_; p->armor = arm; p->hp = hp; p->pflags = pf; p->level = lv;
             if (hypotf(p->tx - p->x, p->ty - p->y) > 8) { p->x = x; p->y = y; }
         }
@@ -642,6 +649,8 @@ static void netHandle(int from, int kind, int conn, uint64_t sid, const uint8_t 
         for (int a = 0; a < 96; a++) if (arrows[a].t <= 0) { arrows[a] = (Arrow){x, y, vx, vy, t, 0, 1, 255, k}; break; } break; }
     case MSG_PVPKILL: { S.stat[ST_PVPKILLS]++; setMsgC("Pokonałeś gracza w PvP!", 0xffd060); sfx_play(SFX_QUEST, 0.8f, 1.2f); break; }
     case MSG_DROPS: dropRecvList(&r); break;
+    case MSG_CHESTNAME: netRecvChestName(&r, 0); break;
+    case MSG_RTTR: { float t = rb_f32(&r); int ms = (int)((netTime - t) * 1000); if (ms >= 0 && ms < 60000) myPing = myPing ? (myPing * 2 + ms) / 3 : ms; break; }
     case MSG_CHESTBUSY: chestWaitX = chestWaitY = -1; setMsgC("Ktoś inny przegląda teraz tę skrzynię.", 0xffb060); break;
     case MSG_CHESTDATA: {
         int x = rb_u16(&r), y = rb_u16(&r); int c = chestAt(x, y); if (c < 0) c = chestNew(x, y); if (c < 0) break;
@@ -684,6 +693,7 @@ static void netTick(float dt) {
     if (netMode == NM_NONE) return;
     if (netMode == NM_CLIENT && netTime - netLastHost > 15) { snprintf(netError, sizeof netError, "Brak odpowiedzi od gospodarza."); netStop(0); mode = MODE_TITLE; return; }
     if (netMode == NM_HOST) for (int i = 1; i < MAXP; i++) if (NP[i].active && netTime - NP[i].lastSeen > 20) { char b[64]; snprintf(b, sizeof b, "%s - przekroczono czas.", NP[i].name); chatAdd(b, 0xffa060); NP[i].active = 0; netSendPInfo(); }
+    if (netMode == NM_CLIENT && (rttT -= dt) <= 0) { rttT = 2; WBuf w; wb_init(&w, MSG_RTT); wb_f32(&w, (float)netTime); netSendTo(0, &w, 1); }
     /* smooth remote players and (client) mobs */
     float k = 1 - powf(0.0005f, dt);
     for (int i = 0; i < MAXP; i++) if (NP[i].active && i != myId) { NP[i].x += (NP[i].tx - NP[i].x) * k * 0.9f; NP[i].y += (NP[i].ty - NP[i].y) * k * 0.9f; }

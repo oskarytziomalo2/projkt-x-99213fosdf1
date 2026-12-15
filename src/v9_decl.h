@@ -1,5 +1,5 @@
 /* v9 (5.3) forward declarations */
-#define GAME_VERSION "5.9.6"
+#define GAME_VERSION "6.0.0"
 static volatile int updState;            /* 0 nothing, 1 update available, 2 downloading, 3 ready -> restart, 4 failed */
 static char updVer[32]; static volatile float updProg;
 static void (*platformUpdate)(void) = 0;
@@ -83,3 +83,16 @@ static int openChest;
 static void dropItemN(int item, int n, int dur, float x, float y); static void dropAdd(const Slot *s, float x, float y);
 static void dropRecvAdd(RBuf *r, int from); static void dropRecvTake(RBuf *r, int from); static void dropRecvList(RBuf *r);
 static void dropsTick(float dt); static void drawDrops(void); static void dropHeld(int all); static void v11Sanity(void);
+/* 6.0 effects */
+static void fxImpact(int kind, float x, float y); static void fxCastFlash(int wand); static void fxAbility(int wand, float wx, float wy);
+static void fxHeal(void); static void fxBolt(float x0, float y0, float x1, float y1); static void fxStarImpact(float x, float y);
+static void fxTick(float dt); static void fxDraw(void);
+static int tabDown; static void drawPlayerList(void);
+static struct { int x0, y0, M, VX0, VY0, VW, Y0; } mapT;
+static void mapMarkersDraw(void); static int mapMarkersInput(Input *in); static void drawCompass(void);
+static void chestNameUI(Input *in); static void chestDepositMatching(void); static void netRecvChestName(RBuf *r, int from); static void chestNameSend(int c);
+static int comboN; static float comboT, dodgeT, dodgeCd, dodgeDX, dodgeDY;
+static int optBright = 100, optPollen = 1, optFog = 1, optClouds = 1, optGlow = 1, optRainFx = 1; static int gfxPanel;
+static void drawGfxPanel(Input *in); static void applyBrightness(void); static void raidHudFx(void);
+static void fxBurstFwd(float x, float y, int combo);
+static void fxDodgeTrail(void);

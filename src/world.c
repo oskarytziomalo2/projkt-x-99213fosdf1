@@ -552,13 +552,13 @@ static void sortInventory(void) {
 /* ---------------- chests ---------------- */
 static int chestAt(int x, int y) { for (int i = 0; i < MAXCHEST; i++) if (S.chest[i].used && S.chest[i].x == x && S.chest[i].y == y) return i; return -1; }
 static int chestNew(int x, int y) {
-    for (int i = 0; i < MAXCHEST; i++) if (!S.chest[i].used) { memset(&S.chest[i], 0, sizeof(Chest)); S.chest[i].used = 1; S.chest[i].x = x; S.chest[i].y = y; return i; }
+    for (int i = 0; i < MAXCHEST; i++) if (!S.chest[i].used) { memset(&S.chest[i], 0, sizeof(Chest)); S.chest[i].used = 1; S.chest[i].x = x; S.chest[i].y = y; S.chestName[i][0] = 0; return i; }
     return -1;
 }
 static void chestBreak(int x, int y) {
     int c = chestAt(x, y); if (c < 0) return;
     for (int i = 0; i < 18; i++) if (S.chest[c].s[i].item) { int left = addItemDur(S.chest[c].s[i].item, S.chest[c].s[i].cnt, S.chest[c].s[i].dur); if (left) dropItemN(S.chest[c].s[i].item, left, S.chest[c].s[i].dur, x + 0.5f, y + 0.5f); }
-    S.chest[c].used = 0;
+    S.chest[c].used = 0; S.chestName[c][0] = 0;
 }
 
 #include "v6world.c"

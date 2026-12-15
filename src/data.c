@@ -746,6 +746,10 @@ typedef struct {
     int reserved4[15];
     /* 5.9.6: backpacks (zero in older saves) */
     int bagLevel; Slot bag[27];
+    /* 6.0: map markers, the last grave, chest names */
+    int lastGraveOn, lastGraveX, lastGraveY, markTrack;
+    struct { int16_t x, y; uint8_t used, col; char name[18]; } marks[16];
+    char chestName[MAXCHEST][14];
 } State;
 #include "state_v7.h"
 static State S;

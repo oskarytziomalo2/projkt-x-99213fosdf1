@@ -144,6 +144,11 @@ static float meleeDmg(void) {
 static void doAttack(Mob *m) {
     Slot *s = selSlot(); int it = s->item;
     float dmg = meleeDmg();
+    if (it && (IT[it].tool == T_SWORD || IT[it].tool == T_SPEAR)) {   /* 6.0: sword combo - quick hits in a row hit harder */
+        comboN = comboT > 0 ? comboN + 1 : 1; comboT = 1.3f;
+        int c = comboN > 10 ? 10 : comboN; dmg *= 1 + 0.06f * (c - 1);
+        if (comboN >= 3 && comboN % 3 == 0) { sfx_play(SFX_HIT, 0.7f, 1.4f + c * 0.03f); fxBurstFwd(m->x, m->y - 0.5f, comboN); }
+    }
     if (it == I_KINGSWORD) {
         Mob *extra[8]; int ne = 0;
         for (int i = 0; i < MAXMOB && ne < 8; i++) { Mob *o = &S.mob[i]; if (o != m && o->type && (MI[o->type].kind == K_HOSTILE || MI[o->type].kind == K_NEUTRAL) && hypotf(o->x - m->x, o->y - m->y) < 2.0f) extra[ne++] = o; }
@@ -489,6 +494,7 @@ static void die(void) {
     }
     int gx = (int)S.px, gy = (int)S.py, tx, ty;
     for (int part = 0; part < 2 && n > part * 40; part++) if (freeTileNear(gx + part, gy, &tx, &ty)) {
+        if (part == 0) { S.lastGraveOn = 1; S.lastGraveX = tx; S.lastGraveY = ty; }
         if (netMode == NM_CLIENT) { netSendGrave(tx, ty, items + part * 40); S.obj[ty][tx] = O_GRAVE; }
         else { int g = graveNew(tx, ty, myName); memcpy(S.graves[g].s, items + part * 40, sizeof(Slot) * 40); S.obj[ty][tx] = O_GRAVE; S.ohp[ty][tx] = 0; }
     }
@@ -670,6 +676,16 @@ static void updatePlay(Input *in, float dt) {
     if (inW((int)S.px, (int)S.py) && S.obj[(int)S.py][(int)S.px] == O_WEB && S.acc.item != I_ACC_WINGS) sp *= 0.35f;
     v9PlayerTick(dt, &sp);
     v10Tick(dt);
+    if (comboT > 0 && (comboT -= dt) <= 0) comboN = 0;
+    if (dodgeCd > 0) dodgeCd -= dt;
+    if (in->pressed[' '] && dodgeCd <= 0 && dodgeT <= 0 && !S.riding && playerDeadT <= 0 && !onWater) {   /* 6.0: dodge roll */
+        float dx = mx, dy = my; if (!dx && !dy) { dx = S.face == 2 ? -1 : S.face == 3 ? 1 : 0; dy = S.face == 1 ? -1 : S.face == 0 ? 1 : 0; }
+        float l = hypotf(dx, dy); if (l > 0) { dodgeDX = dx / l; dodgeDY = dy / l; dodgeT = 0.2f; dodgeCd = 0.9f; sfx_play(SFX_SWING, 0.6f, 0.7f); S.hunger = clampf(S.hunger - 0.3f, 0, 100); }
+    }
+    if (dodgeT > 0) {
+        dodgeT -= dt; moveBox(&S.px, &S.py, dodgeDX * 15 * dt, dodgeDY * 15 * dt, 0.3f, 0);
+        fxDodgeTrail();
+    }
     if (S.caveCd > 0) S.caveCd -= dt;
     if (mx || my) {
         float l = sqrtf(mx * mx + my * my); mx /= l; my /= l;

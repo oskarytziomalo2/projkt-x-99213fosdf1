@@ -168,6 +168,7 @@ static int isNight(void) { return S.time > 0.68f && S.time < 0.96f; }
 
 static void damagePlayer(float d, float fromx, float fromy) {
     if (S.creative) return;
+    if (dodgeT > 0) { popup(S.px, S.py - 1.2f, "Unik!", 0xa0e0ff); return; }   /* 6.0: dodging makes you untouchable for a moment */
     if ((mode != MODE_PLAY && !(netMode != NM_NONE && (mode == MODE_INV || mode == MODE_PAUSE || mode == MODE_MAP || mode == MODE_ACH))) || sleepFade > 0) return;
     if (S.armor.item) {
         d *= 1 - armorDefS(&S.armor);
@@ -239,11 +240,11 @@ static void updateArrows(float dt) {
     for (int a = 0; a < 96; a++) if (arrows[a].t > 0) {
         Arrow *r = &arrows[a]; r->t -= dt; r->x += r->vx * dt; r->y += r->vy * dt;
         int ax = (int)r->x, ay = (int)r->y;
-        if (!inW(ax, ay) || (r->owner != NK_WORLD && OB[S.obj[ay][ax]].solid && S.obj[ay][ax] != O_TOWER && S.obj[ay][ax] != O_BUSH && S.obj[ay][ax] != O_BUSHE)) { r->t = 0; sfxAt(SFX_ARROWHIT, r->x, r->y, 0.6f, 1); burst(r->x, r->y, 0x8a5a2b, 2, 1); continue; }
+        if (!inW(ax, ay) || (r->owner != NK_WORLD && OB[S.obj[ay][ax]].solid && S.obj[ay][ax] != O_TOWER && S.obj[ay][ax] != O_BUSH && S.obj[ay][ax] != O_BUSHE)) { r->t = 0; sfxAt(SFX_ARROWHIT, r->x, r->y, 0.6f, 1); burst(r->x, r->y, 0x8a5a2b, 2, 1); fxImpact(r->kind, r->x - r->vx * 0.02f, r->y - r->vy * 0.02f); continue; }
         float hr = r->kind == PJ_FIRE ? 0.6f : 0.45f;
         if (r->enemy) {
             if (r->owner == 255) { if (playerDeadT <= 0 && hypotf(S.px - r->x, S.py - 0.3f - r->y) < hr) r->t = 0; continue; }   /* visual copy on clients */
-            if (playerDeadT <= 0 && hypotf(S.px - r->x, S.py - 0.3f - r->y) < hr) { netDamage(myId, r->dmg, r->x - r->vx, r->y - r->vy, projEff(r->kind)); r->t = 0; continue; }
+            if (playerDeadT <= 0 && hypotf(S.px - r->x, S.py - 0.3f - r->y) < hr) { netDamage(myId, r->dmg, r->x - r->vx, r->y - r->vy, projEff(r->kind)); fxImpact(r->kind, r->x, r->y); r->t = 0; continue; }
             if (netMode == NM_HOST) { int hit = 0; for (int p = 1; p < MAXP; p++) if (NP[p].active && NP[p].hp > 0 && hypotf(NP[p].x - r->x, NP[p].y - 0.3f - r->y) < hr) { netDamage(p, r->dmg, r->x - r->vx, r->y - r->vy, projEff(r->kind)); hit = 1; break; } if (hit) { r->t = 0; continue; } }
             for (int i = 0; i < MAXMOB; i++) if (S.mob[i].type && (MI[S.mob[i].type].kind == K_ALLY || MI[S.mob[i].type].kind == K_VILLAGER) && hypotf(S.mob[i].x - r->x, S.mob[i].y - 0.3f - r->y) < 0.5f) { hurtMob(&S.mob[i], r->dmg, r->vx, r->vy); r->t = 0; break; }
         } else {
@@ -253,7 +254,7 @@ static void updateArrows(float dt) {
                 if (hypotf(m->x - r->x, m->y - 0.3f * MI[m->type].scale - r->y) < 0.5f * MI[m->type].scale) {
                     sfxAt(SFX_ARROWHIT, r->x, r->y, 0.6f, 1.2f);
                     if (netMode != NM_CLIENT) { netKiller = r->owner; if (r->kind == PJ_FIREARROW) m->burn = 4; if (r->kind == PJ_POISON) { m->burn = 3; m->slow = 2; } if (r->kind == PJ_FIRE) m->burn = 5; if (r->kind == PJ_ICE) m->slow = 3; hurtMob(m, r->dmg, r->vx, r->vy); netKiller = 0; }
-                    r->t = 0; hitM = 1; break; }
+                    fxImpact(r->kind, r->x, r->y); r->t = 0; hitM = 1; break; }
             }
             /* PvP arrows (host decides) */
             if (!hitM && S.pvp && netMode != NM_CLIENT && r->dmg > 0) {

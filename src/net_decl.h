@@ -1,14 +1,15 @@
 /* multiplayer shared declarations (included before gameplay code) */
-#define NET_VER 14
+#define NET_VER 15
 #define MAXP 8
 enum { NM_NONE, NM_HOST, NM_CLIENT };
 enum { PK_NONE, PK_TCP, PK_STEAM };
 enum { MSG_HELLO = 1, MSG_WELCOME, MSG_WORLD, MSG_WORLDEND, MSG_PSTATE, MSG_MOBS, MSG_TILES, MSG_HIT, MSG_ARROW, MSG_DMG, MSG_GIVE,
        MSG_CHESTREQ, MSG_CHESTDATA, MSG_CHESTPUT, MSG_MOBACT, MSG_CHAT, MSG_PINFO, MSG_BYE, MSG_FULL, MSG_SLEEP, MSG_GRAVE, MSG_GRAVETAKE,
-       MSG_XP, MSG_PROJ, MSG_PVPHIT, MSG_PVPKILL, MSG_PVP, MSG_CFG, MSG_PING, MSG_PONG, MSG_FX, MSG_SIGN, MSG_REGPART, MSG_REGEND, MSG_CHESTBUSY, MSG_DROPADD, MSG_DROPTAKE, MSG_DROPS };
+       MSG_XP, MSG_PROJ, MSG_PVPHIT, MSG_PVPKILL, MSG_PVP, MSG_CFG, MSG_PING, MSG_PONG, MSG_FX, MSG_SIGN, MSG_REGPART, MSG_REGEND, MSG_CHESTBUSY, MSG_DROPADD, MSG_DROPTAKE, MSG_DROPS, MSG_RTT, MSG_RTTR, MSG_CHESTNAME };
 enum { MA_TAME = 1, MA_SHEAR, MA_EGG, MA_GOLEM, MA_BOSS, MA_MOUNT, MA_HORSE, MA_FEED, MA_SPAWN };
 
-typedef struct { int active; char name[24]; float x, y, tx, ty, walk; int face, held, armor, hp; double lastSeen; int kind, conn; uint64_t sid; int pflags, level, armorEnch, skin[3]; } NetPlayer;
+typedef struct { int active; char name[24]; float x, y, tx, ty, walk; int face, held, armor, hp; double lastSeen; int kind, conn; uint64_t sid; int pflags, level, armorEnch, skin[3], ping; } NetPlayer;
+static int myPing; static float rttT;
 static int netMode = NM_NONE, myId = 0, netConnecting = 0, netWorldReady = 0;
 static NetPlayer NP[MAXP];
 static uint64_t netHostSid = 0; static int netHostConn = -1, netHostKind = PK_NONE;

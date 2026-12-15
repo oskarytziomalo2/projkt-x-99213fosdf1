@@ -12,7 +12,7 @@ typedef struct { float x0, y0, x1, y1, t; } Bolt;
 static Bolt bolts[12];
 typedef struct { float x, y, t, dmg; int owner; } Star;
 static Star stars[24];
-static void addBolt(float x0, float y0, float x1, float y1) { for (int i = 0; i < 12; i++) if (bolts[i].t <= 0) { bolts[i] = (Bolt){x0, y0, x1, y1, 0.25f}; return; } }
+static void addBolt(float x0, float y0, float x1, float y1) { fxBolt(x0, y0, x1, y1); for (int i = 0; i < 12; i++) if (bolts[i].t <= 0) { bolts[i] = (Bolt){x0, y0, x1, y1, 0.25f}; return; } }
 
 /* damage a mob from the local player (client -> host message, host/SP -> direct) */
 static void magicHit(Mob *m, float dmg, int burnT, int slowT) {
@@ -64,7 +64,7 @@ static void v10Cast(float wx, float wy, int alt) {
     int cost = alt ? ABILCOST[wi] : BASECOST[wi];
     if (!S.creative && S.mana < cost) { castCd = 0.3f; popup(S.px, S.py - 1.4f, "Za mało many!", 0x9090ff); sfx_play(SFX_CLICK, 0.6f, 0.6f); return; }
     if (!S.creative) S.mana -= cost;
-    swingT = 0.2f;
+    swingT = 0.2f; fxCastFlash(wi);
     float sx = S.px, sy = S.py - 0.5f, a0 = atan2f(wy - sy, wx - sx), pw = spellPower();
     if (!alt) {
         static const float BCD[5] = {0.4f, 0.28f, 0.7f, 1.0f, 0.9f};
@@ -72,11 +72,11 @@ static void v10Cast(float wx, float wy, int alt) {
         if (wi == 0) { shootSpell(sx, sy, a0, 12, 18 * pw, PJ_FIRE); sfx_play(SFX_CAST_FIRE, 0.7f, 1 + frand() * 0.2f); burst(sx + cosf(a0) * 0.6f, sy + sinf(a0) * 0.6f, 0xff8030, 6, 2); }
         else if (wi == 1) { shootSpell(sx, sy, a0, 16, 12 * pw, PJ_ICE); sfx_play(SFX_CAST_ICE, 0.6f, 1.1f + frand() * 0.2f); }
         else if (wi == 2) { chainBolt(sx, sy, wx, wy, 1, 24 * pw); sfx_play(SFX_ZAP, 0.7f, 1.1f); }
-        else if (wi == 3) { S.hp = clampf(S.hp + 12, 0, maxHp()); burst(S.px, S.py - 0.5f, 0x60f080, 10, 2); popup(S.px, S.py - 1.4f, "+12", 0x60f080); sfx_play(SFX_HEAL, 0.5f, 1.3f); }
+        else if (wi == 3) { S.hp = clampf(S.hp + 12, 0, maxHp()); burst(S.px, S.py - 0.5f, 0x60f080, 10, 2); popup(S.px, S.py - 1.4f, "+12", 0x60f080); sfx_play(SFX_HEAL, 0.5f, 1.3f); fxHeal(); }
         else { dropStars(wx, wy, 1, 0, 32 * pw); sfx_play(SFX_CAST_ICE, 0.6f, 0.7f); }
         return;
     }
-    abilCd[wi] = ABILCD[wi]; castCd = 0.5f;
+    abilCd[wi] = ABILCD[wi]; castCd = 0.5f; fxAbility(wi, wx, wy);
     addRing(S.px, S.py, 2.5f, 0.5f, wi == 0 ? 0xff6020 : wi == 1 ? 0x9ae0ff : wi == 2 ? 0xfff060 : wi == 3 ? 0x60f080 : 0x9ad0ff);
     if (wi == 0) {        /* fire ring: 14 fireballs in every direction */
         for (int k = 0; k < 14; k++) shootSpell(sx, sy, k * 0.4488f + gtime, 10, 20 * pw, PJ_FIRE);
@@ -105,7 +105,7 @@ static void v10Tick(float dt) {
         stars[i].t -= dt;
         if (stars[i].t <= 0) {
             float x = stars[i].x, y = stars[i].y;
-            burst(x, y, 0x80e8ff, 16, 4); burst(x, y, 0xffffff, 8, 3); addRing(x, y, 1.6f, 0.4f, 0x80e8ff); shake = fmaxf(shake, 0.12f);
+            burst(x, y, 0x80e8ff, 16, 4); burst(x, y, 0xffffff, 8, 3); addRing(x, y, 1.6f, 0.4f, 0x80e8ff); shake = fmaxf(shake, 0.12f); fxStarImpact(x, y);
             sfxAt(SFX_BREAKSTONE, x, y, 0.5f, 1.6f);
             for (int k = 0; k < MAXMOB; k++) { Mob *m = &S.mob[k]; if (enemyMob(m) && hypotf(m->x - x, m->y - y) < 1.6f) magicHit(m, stars[i].dmg, 0, 0); }
         }

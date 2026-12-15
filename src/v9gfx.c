@@ -235,7 +235,7 @@ static void gfxAfterGround(int icx, int icy, int tx0, int ty0, int tx1, int ty1)
     if (!hideP()) shadowSprite(SPR_P_DOWN, (int)(S.px * TS) - icx - 8, (int)(S.py * TS) - icy + 3, 1, 0, shX, shY);
     int sa = (int)(95 * ds * (S.rain ? 0.4f : 1));
     float cdx = gtime * 0.9f, cdy = gtime * 0.35f;
-    int clouds = !S.rain;
+    int clouds = !S.rain && optClouds;
     for (int y = 0; y < SH; y += 2) for (int x = 0; x < SW; x += 2) {
         int dark = 0;
         if (clouds) { float n = cloudN((x + icx) / 180.f + cdx * 0.05f, (y + icy) / 150.f + cdy * 0.05f); if (n > 0.62f) dark = (int)((n - 0.62f) * 110 * ds); if (dark > 24) dark = 24; }
@@ -254,7 +254,7 @@ static void ultraAtmosphere(int icx, int icy) {
     float ds = dayStrength(); int ssn = seasonOf(S.day);
     int tx0 = icx / TS - 1, ty0 = icy / TS - 2, tx1 = (icx + SW) / TS + 1, ty1 = (icy + SH) / TS + 1;
     static const uint32_t LEAF[4][2] = {{0x7ad060, 0xf0a0c0}, {0x4aa040, 0x6ac050}, {0xe08a30, 0xc84a20}, {0xf0f4ff, 0xd8e4f0}};
-    for (int ty = ty0; ty <= ty1; ty++) for (int tx = tx0; tx <= tx1; tx++) {
+    if (optPollen) for (int ty = ty0; ty <= ty1; ty++) for (int tx = tx0; tx <= tx1; tx++) {
         if (!inW(tx, ty)) continue; int o = S.obj[ty][tx]; if (!(isTree(o) || isFruitTree(o))) continue;
         uint32_t h = hash2(tx, ty, 515); if (h % 3) continue;
         float t = fmodf(gtime * (0.12f + (h & 7) * 0.01f) + (h >> 8 & 255) / 255.f, 1.f);
@@ -262,7 +262,7 @@ static void ultraAtmosphere(int icx, int icy) {
         uint32_t c = LEAF[ssn][(h >> 4) & 1]; int a = t > 0.8f ? (int)((1 - t) * 5 * 255) : 255;
         if ((unsigned)x < SW - 1 && (unsigned)y < SH) { FB[y * SW + x] = mixc(FB[y * SW + x], c, a); FB[y * SW + x + 1] = mixc(FB[y * SW + x + 1], mixc(c, 0, 60), a); }
     }
-    if (ds > 0.3f && !S.rain) for (int k = 0; k < 70; k++) {   /* dust / pollen floating in the light */
+    if (optPollen && ds > 0.3f && !S.rain) for (int k = 0; k < 70; k++) {   /* dust / pollen floating in the light */
         uint32_t h = hash2(k, 77, 9); float t = gtime * (0.05f + (h & 15) * 0.004f);
         /* 5.9.4: in the big world the camera offset made these negative - they wrote outside the screen buffer and crashed the game */
         int x = (int)(fmodf((h % SW) + t * 60 + sinf(t * 7 + k) * 8 - fmodf(icx * 0.15f, SW), SW)), y = (int)(fmodf(((h >> 10) % SH) - t * 25 - fmodf(icy * 0.15f, SH), SH));
@@ -273,7 +273,7 @@ static void ultraAtmosphere(int icx, int icy) {
     float tm = S.time;   /* morning mist */
     float fog = tm > 0.93f ? (tm - 0.93f) / 0.07f : tm < 0.12f ? 1 - tm / 0.12f : 0;
     if (S.rain) fog = fmaxf(fog, 0.35f);
-    if (fog > 0.02f) for (int y = 0; y < SH; y += 2) for (int x = 0; x < SW; x += 2) {
+    if (optFog && fog > 0.02f) for (int y = 0; y < SH; y += 2) for (int x = 0; x < SW; x += 2) {
         float n = cloudN((x + icx) / 70.f + gtime * 0.05f, (y + icy) / 50.f); int a = (int)((n - 0.35f) * 200 * fog); if (a <= 0) continue; if (a > 110) a = 110;
         for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { uint32_t *p = &FB[(y + j) * SW + x + i]; *p = mixc(*p, 0xdde6ee, a); }
     }
@@ -465,6 +465,7 @@ static void applyLighting(void) {
     if (gfxLevel >= 2) colorGrade();
     if (gfxLevel >= 3) bloom();
     if (gfxLevel >= 2) vignette();
+    if (mode != MODE_TITLE && mode < MODE_MP) fxDraw();
 }
 static void drawWeather(void) {
     int sk = v9StormKind();

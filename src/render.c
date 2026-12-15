@@ -501,6 +501,12 @@ static int hudBtn(Input *in, int x, int y, int icon, const char *key) {
 }
 
 static void drawHUD(Input *in) {
+    raidHudFx();
+    drawCompass();
+    if (comboN >= 2 && comboT > 0) { char b[24]; snprintf(b, sizeof b, "COMBO x%d", comboN); int s = comboN >= 6 ? 2 : 1; float p = comboT / 1.3f;
+        textC(b, SW / 2 + 1, SH - 76 + 1, s, 0x201008); textC(b, SW / 2, SH - 76, s, comboN >= 6 ? 0xff9040 : 0xffe080);
+        rect(SW / 2 - 30, SH - 64 + (s - 1) * 8, (int)(60 * p), 2, comboN >= 6 ? 0xff9040 : 0xffe080); }
+    if (dodgeCd > 0 && !S.riding) { int w = (int)(26 * (1 - dodgeCd / 0.9f)); rect(SW / 2 - 13, SH - 36, 26, 2, 0x202020); rect(SW / 2 - 13, SH - 36, w, 2, 0xa0e0ff); }
     /* stats */
     panel(4, 4, 120, 92, 0x2a2620);
     barMax = maxHp(); bar(8, 11, SPR_HEART, S.hp, 0xe03838, 0xa02020); barMax = 100;
@@ -634,11 +640,7 @@ static void drawHUD(Input *in) {
             char b[100]; snprintf(b, sizeof b, "> %s%s", chatBuf, ((int)(gtime * 2) & 1) ? "_" : "");
             rect(4, SH - 58, 300, 14, 0x101010); rectO(4, SH - 58, 300, 14, 0x9090ff); text(b, 8, SH - 56, 0xffffff);
         }
-        if (netMode != NM_NONE) {
-            int n = 0; for (int i = 0; i < MAXP; i++) if (NP[i].active || i == myId) n++;
-            char b[48]; snprintf(b, sizeof b, "%s  Graczy: %d/%d", netMode == NM_HOST ? "Gospodarz" : netHostDedicated ? netCfg.name : "Online", n - (netHostDedicated ? 0 : 0), netCfg.maxPlayers);
-            textR(b, SW - 8, 132, 0x90c0ff);
-        }
+        if (netMode != NM_NONE && tabDown) drawPlayerList();
     }
     if (hurtFlash > 0) rectA(0, 0, SW, SH, 0xff0000, (int)(hurtFlash * 120));
     if (S.hp < 30) { int a = (int)((30 - S.hp) * 3 * (0.6f + 0.4f * sinf(gtime * 5))); for (int k = 0; k < 14; k++) { rectA(0, k, SW, 1, 0x800000, a * (14 - k) / 14); rectA(0, SH - 1 - k, SW, 1, 0x800000, a * (14 - k) / 14); rectA(k, 0, 1, SH, 0x800000, a * (14 - k) / 14); rectA(SW - 1 - k, 0, 1, SH, 0x800000, a * (14 - k) / 14); } }
@@ -677,6 +679,7 @@ static void drawBigMap(void) {
     if (pcy < VW / 2) pcy = VW / 2; if (pcy > SURF - VW / 2) pcy = SURF - VW / 2;
     mapPanX = pcx - S.px; mapPanY = pcy - (cave ? S.py - CAVE0 : S.py);
     int VX0 = (int)pcx - VW / 2, VY0 = (int)pcy - VW / 2;
+    mapT.x0 = x0; mapT.y0 = y0; mapT.M = M; mapT.VX0 = VX0; mapT.VY0 = VY0; mapT.VW = VW; mapT.Y0 = Y0;
     textC(cave ? "Mapa jaskiń (M - zamknij)" : "Mapa świata (M - zamknij)", x0 + M / 2, y0 - 17, 1, 0xffe080);
     for (int y = 0; y < M; y++) for (int x = 0; x < M; x++) {
         int wx = VX0 + x * VW / M, wy = Y0 + VY0 + y * VW / M;
@@ -718,4 +721,6 @@ static void drawBigMap(void) {
     text(ZN[mapZoom], x0 + M + 14, y0 + 4 + 18 * 14, 0xffe080);
     text("Kółko - zoom", x0 + M + 14, y0 + 4 + 19 * 14, 0xa0a0a0);
     text("Przeciągnij - przesuń", x0 + M + 14, y0 + 4 + 20 * 14, 0xa0a0a0);
+    text("PPM - znacznik", x0 + M + 14, y0 + 4 + 21 * 14, 0xa0a0a0);
+    mapMarkersDraw();
 }
