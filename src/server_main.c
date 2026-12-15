@@ -143,7 +143,7 @@ int main(int argc, char **argv) {
             updateMobs(dt);
         }
         bossAllDeadCheck();
-        saveT += dt; if (saveT > 120) { saveT = 0; saveGame(); if (any) chatAdd("Autozapis świata.", 0xa0a0a0); }
+        saveT += dt; if (saveT > 30) { saveT = 0; saveGame(); }
         statusT += dt; (void)statusT;
         if (readCmd(cmd, sizeof cmd)) serverCommand(cmd);
         if (autoMode && argc > 2 && gtime > atof(argv[2])) quitReq = 1;

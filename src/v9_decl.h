@@ -1,5 +1,5 @@
 /* v9 (5.3) forward declarations */
-#define GAME_VERSION "6.0.3"
+#define GAME_VERSION "6.1.0"
 static volatile int updState;            /* 0 nothing, 1 update available, 2 downloading, 3 ready -> restart, 4 failed */
 static char updVer[32]; static volatile float updProg;
 static void (*platformUpdate)(void) = 0;
@@ -97,3 +97,4 @@ static void drawGfxPanel(Input *in); static void applyBrightness(void); static v
 static void fxBurstFwd(float x, float y, int combo);
 static void fxDodgeTrail(void);
 static int chestNaming; static int markEdit;
+static int drawTutorial(Input *in, int x, int y); static void tutorialTick(void);

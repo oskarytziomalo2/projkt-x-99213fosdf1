@@ -542,6 +542,7 @@ static void drawHUD(Input *in) {
     /* active effects */
     {
         int ey = S.vqType ? 146 : 134;
+        ey += drawTutorial(in, 4, ey);
         for (int e = 0; e < NEF; e++) if (S.eff[e] > 0) {
             char b[40]; snprintf(b, 40, "%s %ds", EFNAME[e], (int)S.eff[e] + 1);
             rectA(4, ey, textLen(b) + 22, 14, 0, 140); rect(6, ey + 3, 8, 8, EFCOL[e]); rectO(6, ey + 3, 8, 8, 0x101010);

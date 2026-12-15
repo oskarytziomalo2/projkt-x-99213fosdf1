@@ -193,3 +193,72 @@ static void drawGfxPanel(Input *in) {
     text("Słaby komputer? Ustaw Niską jakość i wyłącz efekty powyżej.", x, y + 4, 0x9a9488);
     if (btn(in, "Gotowe", SW / 2, Y + H - 18, 140) || in->pressed[K_ESC]) { gfxPanel = 0; saveSettings(); in->pressed[K_ESC] = 0; }
 }
+
+/* ---------------- 6.0.4: beginner tasks (a short guide before the main quests make sense) ---------------- */
+/* S.tutDone bits: 1 finished/skipped, 2 opened the backpack, 4 drank, 8 ate */
+typedef struct { const char *title, *hint; int reward, rn; } TutStep;
+static const TutStep TUT[] = {
+    {"Rozejrzyj się", "Chodź klawiszami W A S D. Shift - bieg.", I_APPLE, 2},
+    {"Zetnij drzewo", "Podejdź do drzewa i przytrzymaj LPM.", I_APPLE, 2},
+    {"Otwórz plecak", "Naciśnij E albo Tab. Tam jest też crafting.", I_TORCH, 2},
+    {"Zrób stół warsztatowy", "Plecak (E) - zakładka Crafting - Stół warsztatowy.", I_WOOD, 6},
+    {"Napij się wody", "Kliknij LPM na wodzie, gdy stoisz obok.", I_BREAD, 1},
+    {"Zjedz coś", "Weź jedzenie do ręki (1-9) i kliknij PPM.", I_COOKED, 2},
+    {"Zrób pochodnię", "Drewno + węgiel. Pochodnie odstraszają ciemność.", I_COAL, 4},
+    {"Postaw łóżko", "Łóżko (PPM) to twój punkt odrodzenia i sen w nocy.", I_EMERALD, 2},
+    {"Pokonaj potwora", "LPM - atak. Spacja - unik. Szybkie ciosy mieczem to combo!", I_EMERALD, 3},
+};
+#define NTUT ((int)(sizeof TUT / sizeof TUT[0]))
+static float tutStartX, tutStartY; static int tutStartSet;
+static int tutCheck(int k) {
+    switch (k) {
+    case 0: if (!tutStartSet) { tutStartSet = 1; tutStartX = S.px; tutStartY = S.py; } return hypotf(S.px - tutStartX, S.py - tutStartY) > 6;
+    case 1: return S.stat[ST_WOOD] >= 1;
+    case 2: return (S.tutDone & 2) != 0;
+    case 3: return S.crafted[I_WORKBENCH] || countItem(I_WORKBENCH) > 0;
+    case 4: return (S.tutDone & 4) != 0;
+    case 5: return (S.tutDone & 8) != 0;
+    case 6: return S.crafted[I_TORCH] || countItem(I_TORCH) > 2;
+    case 7: return S.hasBed;
+    case 8: return S.stat[ST_KILLS] >= 1;
+    }
+    return 1;
+}
+static float tutFlash;
+static void tutorialTick(void) {
+    if (S.creative || (S.tutDone & 1)) return;
+    if (S.tutStep == 0 && (S.level >= 4 || S.day > 3) && !(S.tutDone & 16)) { S.tutDone |= 1; return; }   /* experienced player: no guide */
+    S.tutDone |= 16;
+    if (tutFlash > 0) tutFlash -= 1 / 60.f;
+    if (S.tutStep < 0 || S.tutStep >= NTUT) { S.tutDone |= 1; return; }
+    if (tutCheck(S.tutStep)) {
+        const TutStep *t = &TUT[S.tutStep];
+        giveItem(t->reward, t->rn, S.px, S.py - 0.5f); gainXP(8, S.px, S.py);
+        sfx_play(SFX_QUEST, 0.7f, 1.3f); tutFlash = 1;
+        S.tutStep++;
+        if (S.tutStep >= NTUT) { S.tutDone |= 1; setMsgC("Poradnik ukończony! Dalej prowadzą cię zwykłe zadania.", 0x90ff90); giveItem(I_EMERALD, 3, S.px, S.py - 0.8f); }
+    }
+}
+static int drawTutorial(Input *in, int x, int y) {
+    if (S.creative || (S.tutDone & 1) || S.tutStep < 0 || S.tutStep >= NTUT) return 0;
+    const TutStep *t = &TUT[S.tutStep];
+    char b[64]; snprintf(b, sizeof b, "Poradnik %d/%d: %s", S.tutStep + 1, NTUT, t->title);
+    int w = textLen(t->hint) + 12; if (textLen(b) + 12 > w) w = textLen(b) + 12; if (w < 150) w = 150;
+    uint32_t bg = tutFlash > 0 && ((int)(tutFlash * 8) & 1) ? 0x406030 : 0x24302a;
+    panel(x, y, w, 40, bg);
+    text(b, x + 6, y + 4, 0x90ffb0); text(t->hint, x + 6, y + 16, 0xe8e8e0);
+    int sx = x + w - 34, sy = y + 28;
+    int hv = in->mx >= sx && in->mx < sx + 30 && in->my >= sy && in->my < sy + 10;
+    text("Pomiń", sx, sy, hv ? 0xffffff : 0x8a8478);
+    if (hv && in->lmbp) { S.tutDone |= 1; setMsg("Poradnik pominięty."); }
+    /* a little arrow to the nearest tree or water when that is the task */
+    if (S.tutStep == 1 || S.tutStep == 4) {
+        float bd = 1e9f; int bx = 0, by = 0;
+        for (int j = -14; j <= 14; j++) for (int i = -20; i <= 20; i++) { int tx = (int)S.px + i, ty = (int)S.py + j; if (!inW(tx, ty)) continue;
+            int ok = S.tutStep == 1 ? isTree(S.obj[ty][tx]) : (S.ground[ty][tx] == G_WATER); if (!ok) continue;
+            float d = (float)(i * i + j * j); if (d < bd) { bd = d; bx = tx; by = ty; } }
+        if (bd < 1e9f) { int ax = (int)(bx * TS - camx) + 8, ay = (int)(by * TS - camy) - 14 + (int)(sinf(gtime * 5) * 3);
+            for (int q = 0; q < 5; q++) rect(ax - 4 + q, ay + q, 9 - q * 2, 1, 0x90ffb0); }
+    }
+    return 44;
+}

@@ -239,9 +239,10 @@ static void trySleep(void) {
 static int openChest = -1; static int catSelPending = -1;
 static int invTab = 0; /* 0 crafting, 1 chest */
 static void clearUiParts(void);
-static void openInventory(int tab) { mode = MODE_INV; invTab = (tab == 0 && S.creative) ? 7 : tab; clearUiParts(); sfx_play(SFX_BAG, 0.8f, 1); }
+static void openInventory(int tab) { S.tutDone |= 2; mode = MODE_INV; invTab = (tab == 0 && S.creative) ? 7 : tab; clearUiParts(); sfx_play(SFX_BAG, 0.8f, 1); }
 
 static void drink(float amt, float wx, float wy) {
+    S.tutDone |= 4;
     S.thirst = clampf(S.thirst + amt, 0, 100); drinkCd = 0.45f; sfx_play(SFX_DRINK, 0.8f, pv()); S.toilet = clampf(S.toilet + 3, 0, 100);
     burst(wx, wy, 0x9ad8f8, 6, 2);
 }
@@ -401,6 +402,7 @@ static void rightClick(int tx, int ty, int reach, float wx, float wy) {
             S.eff[EF_POISON] = 0; S.eff[EF_CHILL] = 0; S.thirst = clampf(S.thirst + 30, 0, 100); S.hunger = clampf(S.hunger + 10, 0, 100);
             s->item = I_BUCKET; sfx_play(SFX_DRINK, 0.8f, 1); return;
         }
+        S.tutDone |= 8;
         if (item == I_ICE) { S.temp = clampf(S.temp - 25, 0, 100); S.thirst = clampf(S.thirst + 12, 0, 100); useOne(s); sfx_play(SFX_EAT, 0.6f, 1.4f); return; }
         if (I->food <= 0 && S.hp >= maxHp()) return;
         if (I->food > 0 && S.hunger >= 99.5f && S.hp >= maxHp()) return;
@@ -597,7 +599,7 @@ static void updatePlay(Input *in, float dt) {
     if (S.time >= 1) { S.time -= 1; S.day++; }
     if (pt < 0.05f && S.time >= 0.05f) { autosaveT = 0; saveGame(); }
     autosaveT += dt;
-    if (autosaveT > 90) { autosaveT = 0; saveGame(); }
+    if (autosaveT > 30) { autosaveT = 0; saveGame(); }   /* 6.0.4: every 30 s (multiplayer: your things go to the host) */
 
     if (sleepFade > 0) {
         float before = sleepFade; sleepFade -= dt;

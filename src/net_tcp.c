@@ -128,6 +128,17 @@ static int tcp_poll(int *c, uint8_t *buf, int max) {
     }
     return 0;
 }
+static void tcp_drain(int ms) {   /* give queued messages a moment to leave before closing */
+    for (int k = 0; k < ms / 10; k++) {
+        int pending = 0; for (int i = 0; i < TCP_MAXC; i++) if (TC[i].used && TC[i].wlen > 0) { tcpFlush(i); pending |= TC[i].wlen > 0; }
+        if (!pending) return;
+#ifdef _WIN32
+        Sleep(10);
+#else
+        struct timespec ts = {0, 10000000}; nanosleep(&ts, 0);
+#endif
+    }
+}
 static void tcp_shutdown(void) {
     for (int i = 0; i < TCP_MAXC; i++) tcp_close(i);
     if (tcpListen != SOCK_BAD) { closesock(tcpListen); tcpListen = SOCK_BAD; }

@@ -157,16 +157,56 @@ static int netHostDedicatedFlag(void);
 typedef struct { uint32_t magic; Slot inv[36]; Slot armor, acc; float hp, hunger, thirst; int quest, stat[Q_STATS]; uint8_t crafted[256]; char name[24]; uint8_t explored[800][50]; float bedX, bedY; int hasBed;
                  int xp, level, skillPts, skill[8]; uint32_t ach[2]; int vqType, vqItem, vqNeed, vqHave, vqReward, vqVillage, riding, horseSeed;
                  int bagLevel; Slot bag[27];
-                 int markTrack; struct { int16_t x, y; uint8_t used, col; char name[18]; } marks[16]; } MPProfile;   /* 5.9.6: backpack at the end; older files are just shorter */
-static void saveProfile(void) {
-    static MPProfile p; memset(&p, 0, sizeof p); p.magic = MAGIC;
+                 int markTrack; struct { int16_t x, y; uint8_t used, col; char name[18]; } marks[16];
+                 float px, py; int posOk, tutStep, tutDone; int reservedP[16]; } MPProfile;   /* 5.9.6: backpack at the end; older files are just shorter */
+static void profileFromS(MPProfile *pp) {
+    MPProfile p; memset(&p, 0, sizeof p); p.magic = MAGIC;
     memcpy(p.inv, S.inv, sizeof p.inv); p.armor = S.armor; p.acc = S.acc; p.hp = S.hp; p.hunger = S.hunger; p.thirst = S.thirst;
     p.quest = S.quest; memcpy(p.stat, S.stat, sizeof p.stat); memcpy(p.crafted, S.crafted, sizeof p.crafted); memcpy(p.name, myName, 24);
     p.bedX = S.bedX; p.bedY = S.bedY; p.hasBed = S.hasBed;
     p.xp = S.xp; p.level = S.level; p.skillPts = S.skillPts; memcpy(p.skill, S.skill, sizeof p.skill); memcpy(p.ach, S.ach, sizeof p.ach);
     p.vqType = S.vqType; p.vqItem = S.vqItem; p.vqNeed = S.vqNeed; p.vqHave = S.vqHave; p.vqReward = S.vqReward; p.vqVillage = S.vqVillage; p.riding = S.riding; p.horseSeed = S.horseSeed;
     p.bagLevel = S.bagLevel; memcpy(p.bag, S.bag, sizeof p.bag); p.markTrack = S.markTrack; memcpy(p.marks, S.marks, sizeof p.marks);
-    FILE *f = fopen(MPFILE, "wb"); if (f) { fwrite(&p, sizeof p, 1, f); fclose(f); }
+    p.px = S.px; p.py = S.py; p.posOk = playerDeadT <= 0; p.tutStep = S.tutStep; p.tutDone = S.tutDone;
+    *pp = p;
+}
+/* 6.0.4: the host keeps every player's data, per world. The client sends it every 30 s and when leaving. */
+static uint8_t *profPack(const MPProfile *p, int *outLen) {
+    uint8_t *b = malloc(sizeof(MPProfile) * 2 + 16); int n = rleEncode((const uint8_t *)p, sizeof(MPProfile), b + 4); int32_t sz = sizeof(MPProfile); memcpy(b, &sz, 4); *outLen = n + 4; return b;
+}
+static int profUnpack(const uint8_t *b, int len, MPProfile *p) {
+    if (len < 4) return 0; int32_t sz; memcpy(&sz, b, 4); if (sz <= 0 || sz > (int32_t)sizeof(MPProfile) * 2) return 0;
+    uint8_t *tmp = calloc(1, sz > (int)sizeof(MPProfile) ? sz : (int)sizeof(MPProfile)); rleDecode(b + 4, len - 4, tmp, sz);
+    memset(p, 0, sizeof *p); memcpy(p, tmp, sz < (int)sizeof(MPProfile) ? sz : (int)sizeof(MPProfile)); free(tmp);
+    return p->magic == MAGIC;
+}
+static void saveProfile(void) {
+    if (netMode != NM_CLIENT || !netWorldReady) return;
+    static MPProfile p; profileFromS(&p);
+    int n; uint8_t *b = profPack(&p, &n);
+    WBuf w; wb_init(&w, MSG_PROFSAVE); wb_put(&w, b, n); netSendTo(0, &w, 1); free(b);
+}
+static void profilePath(const char *name, char *out, int n) {
+    char base[96]; snprintf(base, sizeof base, "%s", curSave); char *dot = strrchr(base, '.'); if (dot) *dot = 0;
+    char safe[32]; int k = 0; for (const char *c = name; *c && k < 24; c++) { unsigned char ch = (unsigned char)*c; safe[k++] = (isalnum(ch) || ch == '-' || ch == '_') ? (char)ch : '_'; } safe[k] = 0; if (!k) snprintf(safe, sizeof safe, "Gracz");
+    char dir[110]; snprintf(dir, sizeof dir, "%s_gracze", base); MKDIR(dir);
+    snprintf(out, n, "%s/%s.dat", dir, safe);
+}
+static void hostSaveProfile(int pid, const uint8_t *data, int len) {
+    MPProfile p; if (pid <= 0 || pid >= MAXP || !profUnpack(data, len, &p)) return;
+    char path[160]; profilePath(NP[pid].name, path, sizeof path);
+    char tmp[170]; snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    FILE *f = fopen(tmp, "wb"); if (!f) return; int ok = fwrite(&p, sizeof p, 1, f) == 1; if (fclose(f) != 0) ok = 0;
+    if (ok) { remove(path); rename(tmp, path); } else remove(tmp);
+}
+static void hostSendProfile(int pid) {
+    char path[160]; profilePath(NP[pid].name, path, sizeof path);
+    static MPProfile p; memset(&p, 0, sizeof p); int has = 0;
+    FILE *f = fopen(path, "rb");
+    if (f) { fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET); if (sz > 0 && sz <= (long)sizeof p) has = fread(&p, sz, 1, f) == 1 && p.magic == MAGIC; fclose(f); }
+    WBuf w; wb_init(&w, MSG_PROFILE); wb_u8(&w, has);
+    if (has) { int n; uint8_t *b = profPack(&p, &n); wb_put(&w, b, n); free(b); }
+    netSendTo(pid, &w, 1);
 }
 #define OLDPROF(N) typedef struct { uint32_t magic; Slot inv[36]; Slot armor, acc; float hp, hunger, thirst; int quest, stat[Q_STATS]; uint8_t crafted[N]; char name[24]; uint8_t explored[800][50]; float bedX, bedY; int hasBed; \
                  int xp, level, skillPts, skill[8]; uint32_t ach[2]; int vqType, vqItem, vqNeed, vqHave, vqReward, vqVillage, riding, horseSeed; } MPProfile##N;
@@ -177,15 +217,9 @@ OLDPROF(156)
     memcpy(p.crafted, o.crafted, N); memcpy(p.name, o.name, 24); memcpy(p.explored, o.explored, sizeof p.explored); p.bedX = o.bedX; p.bedY = o.bedY; p.hasBed = o.hasBed; p.xp = o.xp; p.level = o.level; \
     p.skillPts = o.skillPts; memcpy(p.skill, o.skill, sizeof p.skill); memcpy(p.ach, o.ach, sizeof p.ach); p.vqType = o.vqType; p.vqItem = o.vqItem; p.vqNeed = o.vqNeed; p.vqHave = o.vqHave; \
     p.vqReward = o.vqReward; p.vqVillage = o.vqVillage; p.riding = o.riding; p.horseSeed = o.horseSeed; ok = 1; } }
-static int loadProfile(void) {
-    static MPProfile p; FILE *f = fopen(MPFILE, "rb"); if (!f) return 0;
-    fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
-    int ok = 0; memset(&p, 0, sizeof p);
-    if (sz == (long)sizeof p) ok = fread(&p, sizeof p, 1, f) == 1 && p.magic == MAGIC;
-    else if (sz == (long)offsetof(MPProfile, bagLevel) || sz == (long)offsetof(MPProfile, markTrack)) ok = fread(&p, sz, 1, f) == 1 && p.magic == MAGIC;   /* older, shorter files */
-    else { CONVPROF(146) CONVPROF(156) }
-    fclose(f);
-    if (!ok) return 0;
+static void profileToS(const MPProfile *pp) {
+    const MPProfile p0 = *pp; const MPProfile *pq = &p0;
+#define p (*pq)
     memcpy(S.inv, p.inv, sizeof p.inv); S.armor = p.armor; S.acc = p.acc; S.hp = p.hp > 10 ? p.hp : 100; S.hunger = p.hunger; S.thirst = p.thirst;
     S.quest = p.quest; memcpy(S.stat, p.stat, sizeof p.stat); memcpy(S.crafted, p.crafted, sizeof p.crafted);
     S.bedX = p.bedX; S.bedY = p.bedY; S.hasBed = p.hasBed;
@@ -194,6 +228,20 @@ static int loadProfile(void) {
     S.bagLevel = p.bagLevel >= 0 && p.bagLevel <= 3 ? p.bagLevel : 0; memcpy(S.bag, p.bag, sizeof S.bag);
     S.markTrack = p.markTrack; memcpy(S.marks, p.marks, sizeof S.marks);
     if (S.hp > maxHp()) S.hp = maxHp();
+#undef p
+    if (pp->posOk && inW((int)pp->px, (int)pp->py)) { S.px = pp->px; S.py = pp->py; }
+    S.tutStep = pp->tutStep; S.tutDone = pp->tutDone;
+}
+static int loadProfile(void) {
+    static MPProfile p; FILE *f = fopen(MPFILE, "rb"); if (!f) return 0;
+    fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
+    int ok = 0; memset(&p, 0, sizeof p);
+    if (sz == (long)sizeof p) ok = fread(&p, sizeof p, 1, f) == 1 && p.magic == MAGIC;
+    else if (sz == (long)offsetof(MPProfile, bagLevel) || sz == (long)offsetof(MPProfile, markTrack) || sz == (long)offsetof(MPProfile, px)) ok = fread(&p, sz, 1, f) == 1 && p.magic == MAGIC;   /* older, shorter files */
+    else { CONVPROF(146) CONVPROF(156) }
+    fclose(f);
+    if (!ok) return 0;
+    profileToS(&p);
     return 1;
 }
 
@@ -207,8 +255,9 @@ static void netReset(void) {
 }
 static void netStop(int sendBye) {
     if (netMode == NM_NONE) return;
+    if (netMode == NM_CLIENT) saveProfile();   /* the host stores our things before we say goodbye */
     if (sendBye) { WBuf b; wb_init(&b, MSG_BYE); netToHostOrAll(&b, 1); }
-    if (netMode == NM_CLIENT) saveProfile();
+    tcp_drain(400);
     tcp_shutdown(); steam_leave();
     netMode = NM_NONE; netReset();
 }
@@ -461,6 +510,7 @@ static void netHandle(int from, int kind, int conn, uint64_t sid, const uint8_t 
             }
             wb_init(&b, MSG_WORLDEND); netSendTo(from, &b, 1);
             free(snap);
+            hostSendProfile(from);
             netSendPInfo(); netSendCfg(from);
             if (netCfg.motd[0]) { WBuf m; wb_init(&m, MSG_CHAT); wb_u8(&m, 255); wb_put(&m, netCfg.motd, (int)strlen(netCfg.motd) + 1); netSendTo(from, &m, 1); }
             char line[64]; snprintf(line, sizeof line, "%s dołączył do gry!", p->name); chatAdd(line, 0x90ff90);
@@ -541,6 +591,7 @@ static void netHandle(int from, int kind, int conn, uint64_t sid, const uint8_t 
             int g = graveNew(tx, ty, p->name); memcpy(S.graves[g].s, items, sizeof items); S.obj[ty][tx] = O_GRAVE; S.ohp[ty][tx] = 0;
             break; }
         case MSG_DROPADD: dropRecvAdd(&r, from); break;
+        case MSG_PROFSAVE: hostSaveProfile(from, d + r.p, n - r.p); break;
         case MSG_CHESTNAME: netRecvChestName(&r, from); break;
         case MSG_RTT: { float t = rb_f32(&r); WBuf w; wb_init(&w, MSG_RTTR); wb_f32(&w, t); netSendTo(from, &w, 1); break; }
         case MSG_DROPTAKE: dropRecvTake(&r, from); break;
@@ -578,7 +629,7 @@ static void netHandle(int from, int kind, int conn, uint64_t sid, const uint8_t 
         if (!netWorldBuf || !applyWorldSnapshot(netWorldBuf, netWorldLen)) { snprintf(netError, sizeof netError, "Błąd pobierania świata."); netStop(1); mode = MODE_TITLE; break; }
         free(netWorldBuf); netWorldBuf = 0;
         S.px = px0; S.py = py0; S.hp = 100; S.hunger = 100; S.thirst = 100; S.temp = 80; S.magic = MAGIC;
-        S.level = 1; loadProfile();
+        S.level = 1;   /* the player's data for this world comes from the host (MSG_PROFILE) */
         netConnecting = 0; netWorldReady = 1; mode = MODE_PLAY; held.item = 0;
         chatAdd("Połączono! T - czat", 0x90ff90);
         break; }
@@ -649,6 +700,16 @@ static void netHandle(int from, int kind, int conn, uint64_t sid, const uint8_t 
         for (int a = 0; a < 96; a++) if (arrows[a].t <= 0) { arrows[a] = (Arrow){x, y, vx, vy, t, 0, 1, 255, k}; break; } break; }
     case MSG_PVPKILL: { S.stat[ST_PVPKILLS]++; setMsgC("Pokonałeś gracza w PvP!", 0xffd060); sfx_play(SFX_QUEST, 0.8f, 1.2f); break; }
     case MSG_DROPS: dropRecvList(&r); break;
+    case MSG_PROFILE: {
+        int has = rb_u8(&r); static MPProfile pr;
+        if (has && profUnpack(d + r.p, n - r.p, &pr)) { profileToS(&pr); chatAdd("Wczytano twoje rzeczy z tego świata.", 0x90e0ff); }
+        else if (loadProfile()) {   /* first time after the update: bring the old shared profile here once, then retire it */
+            char old[96]; snprintf(old, sizeof old, DIR_SET "/minesurvival_mp_gracz_stary.dat"); remove(old); rename(MPFILE, old);
+            chatAdd("Przeniesiono twoje stare rzeczy z multiplayera do tego świata.", 0x90e0ff);
+        } else chatAdd("Nowy gracz w tym świecie - powodzenia!", 0x90e0ff);
+        S.hp = S.hp > 0 ? S.hp : maxHp(); if (S.hunger <= 0) S.hunger = 100; if (S.thirst <= 0) S.thirst = 100;
+        saveProfile();
+        break; }
     case MSG_CHESTNAME: netRecvChestName(&r, 0); break;
     case MSG_RTTR: { float t = rb_f32(&r); int ms = (int)((netTime - t) * 1000); if (ms >= 0 && ms < 60000) myPing = myPing ? (myPing * 2 + ms) / 3 : ms; break; }
     case MSG_CHESTBUSY: chestWaitX = chestWaitY = -1; setMsgC("Ktoś inny przegląda teraz tę skrzynię.", 0xffb060); break;

@@ -750,6 +750,7 @@ typedef struct {
     int lastGraveOn, lastGraveX, lastGraveY, markTrack;
     struct { int16_t x, y; uint8_t used, col; char name[18]; } marks[16];
     char chestName[MAXCHEST][14];
+    int tutStep, tutDone;   /* 6.0.4: beginner tasks */
 } State;
 #include "state_v7.h"
 static State S;

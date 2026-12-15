@@ -654,7 +654,7 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
 
     netTick(dt);
     tabDown = in->down[0xC0] && netMode != NM_NONE && mode == MODE_PLAY && !chatOpen;   /* ` (key above Tab) - player list */
-    if (mode != MODE_TITLE && mode < MODE_MP) { fxTick(dt); dropsTick(dt); if (mode == MODE_PLAY) v11Sanity(); }
+    if (mode != MODE_TITLE && mode < MODE_MP) { fxTick(dt); dropsTick(dt); if (mode == MODE_PLAY) { v11Sanity(); tutorialTick(); } }
     bossAllDeadCheck();
     if ((mode == MODE_INV || mode == MODE_MAP || mode == MODE_PAUSE || mode == MODE_ACH) && S.hp <= 0 && playerDeadT <= 0) die();
     if (netMode == NM_HOST && (mode == MODE_INV || mode == MODE_PAUSE || mode == MODE_MAP || mode == MODE_HELP || mode == MODE_ACH)) {

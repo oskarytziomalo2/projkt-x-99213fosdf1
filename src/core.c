@@ -7,6 +7,7 @@
 #include <stddef.h>
 #include <time.h>
 #include <sys/stat.h>
+#include <ctype.h>
 #include "font.h"
 #include "sprites.h"
 
