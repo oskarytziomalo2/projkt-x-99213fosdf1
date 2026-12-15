@@ -399,7 +399,7 @@ static const char *HELP[] = {
     "WASD - ruch   Shift - bieg   LPM (przytrzymaj) - ścinaj, kop, atakuj, pij",
     "PPM - jedz, pij mikstury, stawiaj, używaj, handluj, strzyż, doj krowy",
     "1-9 / kółko - wybór   E - plecak   C - crafting   K - postać   M - mapa   F - zsiądź z konia",
-    "Q - wyrzuć przedmiot (Shift+Q - cały stos)   G - toaleta   T - czat",
+    "Q - wyrzuć przedmiot (Shift+Q - cały stos)   G - toaleta   T - czat   ` - lista graczy",
     "F5 - zapis   F11 - pełny ekran   N - muzyka wł./wył.   Esc - pauza",
     "",
     "JAK GRAĆ",
@@ -653,7 +653,7 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
     }
 
     netTick(dt);
-    tabDown = in->down[K_TAB] && netMode != NM_NONE && (mode == MODE_PLAY);
+    tabDown = in->down[0xC0] && netMode != NM_NONE && mode == MODE_PLAY && !chatOpen;   /* ` (key above Tab) - player list */
     if (mode != MODE_TITLE && mode < MODE_MP) { fxTick(dt); dropsTick(dt); if (mode == MODE_PLAY) v11Sanity(); }
     bossAllDeadCheck();
     if ((mode == MODE_INV || mode == MODE_MAP || mode == MODE_PAUSE || mode == MODE_ACH) && S.hp <= 0 && playerDeadT <= 0) die();
@@ -705,7 +705,7 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
         if (in->pressed['T'] && netMode != NM_NONE) { chatOpen = 1; chatBuf[0] = 0; break; }
         if (playerDeadT <= 0 && in->pressed['K']) { openInventory(3); break; }
         if (in->pressed[K_ESC]) { mode = MODE_PAUSE; break; }
-        if (playerDeadT <= 0 && (in->pressed['E'] || (in->pressed[K_TAB] && netMode == NM_NONE))) { openInventory(0); break; }
+        if (playerDeadT <= 0 && (in->pressed['E'] || in->pressed[K_TAB])) { openInventory(0); break; }
         if (playerDeadT <= 0 && in->pressed['C']) { openInventory(0); break; }
         if (in->pressed['M']) { if (countItem(I_MAP) > 0) mode = MODE_MAP; else setMsgC("Nie masz mapy! Jedyna mapa świata leży w skrzyni w jednej z budowli.", 0xffb080); break; }
         if (in->pressed[K_F1]) { prevMode = MODE_PLAY; mode = MODE_HELP; break; }
