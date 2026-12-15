@@ -28,6 +28,28 @@ static int v9ObjSprite(int o, int tx, int ty, int id) {
         if (ripe && gfxLevel >= 2 && ((int)(gtime * 2 + tx * 3 + ty) % 7) == 0) px(sx + 4 + (int)(hash2(tx, ty, (int)gtime) % 8), sy + 4, 0xffffff);
         return -1;
     }
+    if (o == O_BOULDER || (o == O_CAVEDOWN && ty < SURF)) {
+        int icx = (int)floorf(camx), icy = (int)floorf(camy), sx = tx * TS - icx, sy = ty * TS - icy, cx = sx + 8;
+        if (o == O_BOULDER) {   /* a big mossy boulder, wider than its tile */
+            int dmg = S.ohp[ty][tx] < 0 ? -S.ohp[ty][tx] : 0; (void)dmg;
+            ellipseA(cx, sy + 14, 12, 3, 0, 90);
+            ellipseA(cx, sy + 7, 12, 9, 0x4e4a46, 255);
+            ellipseA(cx - 1, sy + 5, 10, 7, 0x75706a, 255);
+            ellipseA(cx - 3, sy + 2, 6, 4, 0x8e8880, 255);
+            ellipseA(cx - 5, sy + 0, 2, 1, 0xb4aea4, 200);
+            ellipseA(cx + 4, sy - 1, 4, 2, 0x5a8a3a, 220); ellipseA(cx + 6, sy + 0, 2, 1, 0x7aaa4a, 200);   /* moss */
+            uint32_t cr = 0x3a3634;   /* cracks */
+            px(cx + 1, sy + 4, cr); px(cx + 2, sy + 5, cr); px(cx + 2, sy + 6, cr); px(cx + 3, sy + 7, cr); px(cx - 4, sy + 8, cr); px(cx - 5, sy + 9, cr);
+            if (gfxLevel >= 2) { ellipseA(cx + 5, sy + 10, 5, 3, 0, 60); }
+        } else {                /* the hole left behind: a dark pit with a stone rim */
+            ellipseA(cx, sy + 9, 9, 6, 0x5a544c, 255);
+            ellipseA(cx, sy + 9, 7, 5, 0x1a1614, 255);
+            ellipseA(cx, sy + 10, 5, 3, 0x050404, 255);
+            px(cx - 2, sy + 7, 0x6a4a2a); px(cx - 2, sy + 9, 0x6a4a2a); px(cx + 2, sy + 7, 0x6a4a2a); px(cx + 2, sy + 9, 0x6a4a2a);   /* ladder top */
+            rect(cx - 2, sy + 8, 5, 1, 0x7a5a32);
+        }
+        return -1;
+    }
     if (o >= O_CWALL1 && o <= O_LAMPPOST) {
         static const int OI[11] = {I_CWALL1, I_CWALL2, I_CWALL3, I_CWALL4, I_CWALL5, I_CWALL6, I_ROOF, I_STAIRS, I_SIGN, I_BANNER, I_LAMPPOST};
         int it = OI[o - O_CWALL1], icx = (int)floorf(camx), icy = (int)floorf(camy), sx = tx * TS - icx, sy = ty * TS - icy;

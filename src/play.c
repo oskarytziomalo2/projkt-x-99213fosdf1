@@ -210,6 +210,7 @@ static void finishHarvest(int x, int y) {
     burst(wx, wy, pc, 12, 3);
     if (o == O_TREE || o == O_PINE || o == O_ROCK) shake = 0.08f;
     S.obj[y][x] = b->after; S.ohp[y][x] = 0;
+    if (b->after == O_CAVEDOWN) { setMsgC("Głaz się rozpadł - pod nim jest wejście do jaskini!", 0xffe080); sfx_play(SFX_BREAKSTONE, 1.0f, 1); }
 }
 
 static int mobOnTile(int x, int y) {

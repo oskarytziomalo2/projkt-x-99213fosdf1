@@ -19,7 +19,7 @@ enum { O_NONE, O_TREE, O_PINE, O_BIRCH, O_ACACIA, O_PALM, O_JUNGLETREE, O_WILLOW
        O_BOOKSHELF, O_SOFA, O_WARDROBE, O_PLANTPOT, O_PAINTING, O_FIREPLACE, O_BARREL, O_CANDLE, O_NIGHTSTAND, O_CLOCK,
        O_DWALL, O_DCRACK, O_LEVER, O_VAULTDOOR, O_SPIKETRAP, O_ARROWTRAP, O_URN, O_APPLETREE, O_CHERRYTREE, O_GRAPEVINE,
        O_GREENHOUSE, O_AQUARIUM, O_STOVE, O_METEOR, O_WRECK, O_MAST,
-       O_CWALL1, O_CWALL2, O_CWALL3, O_CWALL4, O_CWALL5, O_CWALL6, O_ROOF, O_STAIRS, O_SIGN, O_BANNER, O_LAMPPOST, O_COUNT };
+       O_CWALL1, O_CWALL2, O_CWALL3, O_CWALL4, O_CWALL5, O_CWALL6, O_ROOF, O_STAIRS, O_SIGN, O_BANNER, O_LAMPPOST, O_BOULDER, O_COUNT };
 
 /* ---------------- items ---------------- */
 enum { I_NONE,
@@ -430,6 +430,7 @@ static const ObjInfo OB[O_COUNT] = {
  {"Znak",           SPR_SIGN,       0.8f,T_AXE, 0, I_SIGN,      1, 1, 0, 0, 0, 0, O_NONE, 0, 1, 0,   0, 0},
  {"Flaga",          SPR_BANNER,     0.8f,0,     0, I_BANNER,    1, 1, 0, 0, 0, 0, O_NONE, 0, 1, 0,   0, 0},
  {"Latarnia",       SPR_LAMPPOST,   1.5f,T_PICK,0, I_LAMPPOST,  1, 1, 0, 0, 0, 0, O_NONE, 1, 1, 0,   0, 7.5f},
+ {"Wielki głaz",    SPR_ROCK,      11.0f,T_PICK,1, I_STONE,     6, 10, I_COAL,   50, I_IRONORE, 30, O_CAVEDOWN, 1, 1, 0, 0, 0},
 };
 static int isStorage(int o) { return o == O_CHEST || o == O_WARDROBE || o == O_BARREL; }
 static int isTree(int o) { return o >= O_TREE && o <= O_WILLOW; }
@@ -665,8 +666,8 @@ static const char *EFNAME[NEF] = {"Regeneracja", "Szybkość", "Siła", "Nocne w
 static const uint32_t EFCOL[NEF] = {0xff60a0, 0x60e0ff, 0xff8030, 0x8080ff, 0xffb040, 0x60c040, 0xa0d0ff, 0xff5020, 0xffe080};
 
 /* ---------------- structures ---------------- */
-enum { SR_CABIN, SR_RUINS, SR_TEMPLE, SR_SWAMPHUT, SR_MINE, SR_CAMP, SR_VILLAGE, SR_ISLAND, SR_CAVE, SR_NEST, SR_DUNGEON, SR_SHIP, SR_WRECK, NSTRUCT_T };
-static const char *SRNAME[NSTRUCT_T] = {"Opuszczona chata", "Ruiny", "Świątynia", "Chatka wiedźmy", "Stara kopalnia", "Obóz", "Wioska", "Wyspa skarbów", "Skarb w jaskini", "Gniazdo pająków", "Loch", "Statek piratów", "Wrak"};
+enum { SR_CABIN, SR_RUINS, SR_TEMPLE, SR_SWAMPHUT, SR_MINE, SR_CAMP, SR_VILLAGE, SR_ISLAND, SR_CAVE, SR_NEST, SR_DUNGEON, SR_SHIP, SR_WRECK, SR_TOWER, SR_FARM, SR_GRAVEYARD, SR_OASIS, SR_SHRINE, SR_GARDEN, NSTRUCT_T };
+static const char *SRNAME[NSTRUCT_T] = {"Opuszczona chata", "Ruiny", "Świątynia", "Chatka wiedźmy", "Stara kopalnia", "Obóz", "Wioska", "Wyspa skarbów", "Skarb w jaskini", "Gniazdo pająków", "Loch", "Statek piratów", "Wrak", "Strażnica", "Farma", "Cmentarz", "Oaza", "Kamienny krąg", "Zaginiony ogród"};
 
 /* ---------------- state ---------------- */
 #define WW 2000         /* 5.8: 25x bigger - 5x5 regions of 400x400, generated when you get close */

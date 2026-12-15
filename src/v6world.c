@@ -6,7 +6,7 @@ static int isWaterG(int g) { return g == G_WATER || g == G_DEEP; }
 static int isBuiltObj(int o) {
     return OB[o].wall || isStorage(o) || (o >= O_BOOKSHELF && o <= O_CLOCK) || o == O_BED || o == O_WORKBENCH || o == O_FURNACE || o == O_CAULDRON || o == O_TORCH || o == O_LAMP ||
            o == O_CAMPFIRE || o == O_ALTAR || o == O_SPIKES || o == O_TOWER || o == O_WELL || o == O_ENCHANT || o == O_TABLE || o == O_CHAIR ||
-           o == O_WHEAT || o == O_CARROTS || o == O_POTATOES || o == O_SAPLING || o == O_GRAVE || o == O_CAVEDOWN;
+           o == O_WHEAT || o == O_CARROTS || o == O_POTATOES || o == O_SAPLING || o == O_GRAVE || o == O_CAVEDOWN || o == O_BOULDER;
 }
 static int regionFree(int x0, int y0, int w, int h, int strict) {
     for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
@@ -59,7 +59,8 @@ static float entDist(int x, int y) {
     return best;
 }
 static void placeEntrance(int x, int y) {
-    setO(x, y, O_CAVEDOWN);
+    setO(x, y, O_BOULDER);   /* 5.8.1: the way down is hidden under a big boulder - break it with a pickaxe */
+    for (int k = 0; k < 6; k++) { int i = (int)(hash2(x, y, k) % 5) - 2, j = (int)(hash2(y, x, k + 9) % 3) - 1; if ((i || j) && j != 1 && inW(x + i, y + j) && walkGround(S.ground[y + j][x + i]) && S.obj[y + j][x + i] == O_NONE) setO(x + i, y + j, O_ROCK); }
     if (!walkGround(S.ground[y + 1][x])) S.ground[y + 1][x] = G_GRASS;
     S.obj[y + 1][x] = O_NONE;
     for (int i = -1; i <= 1; i++) if (inW(x + i, y - 1) && isTree(S.obj[y - 1][x + i])) S.obj[y - 1][x + i] = O_NONE;
@@ -90,7 +91,7 @@ static void genCaves(uint32_t seed) {
     /* 2. entrances on the surface, the first one close to spawn */
     nEnt = 0;
     int hasSpawn = S.spawnX >= RX0 && S.spawnX < RX1 && S.spawnY >= RY0 && S.spawnY < RY1;
-    for (int tries = 0; tries < 30000 && nEnt < 16; tries++) {
+    for (int tries = 0; tries < 30000 && nEnt < 6; tries++) {
         int x, y;
         if (nEnt == 0 && hasSpawn && tries < 15000) { float a = (hash2(tries, 1, seed + 800) & 0xffff) / 65535.f * 6.283f, d = 26 + (hash2(tries, 2, seed + 800) % 18); x = (int)(S.spawnX + cosf(a) * d); y = (int)(S.spawnY + sinf(a) * d); }
         else { x = RX0 + 15 + (int)(hash2(tries, 3, seed + 801) % (RS - 30)); y = RY0 + 15 + (int)(hash2(tries, 4, seed + 801) % (RS - 30)); }
@@ -101,7 +102,7 @@ static void genCaves(uint32_t seed) {
         int ok = 1;
         for (int j = -1; j <= 2 && ok; j++) for (int i = -1; i <= 1 && ok; i++) { int gg = S.ground[y + j][x + i]; if (!walkGround(gg) || gg == G_FLOOR || gg == G_FARM || gg == G_CARPET || isBuiltObj(S.obj[y + j][x + i])) ok = 0; }
         if (!ok) continue;
-        for (int k = 0; k < nEnt; k++) if (hypotf(entX[k] - x, entY[k] - y) < 55) ok = 0;
+        for (int k = 0; k < nEnt; k++) if (hypotf(entX[k] - x, entY[k] - y) < 100) ok = 0;
         if (!ok || nearStruct(x, y, 12)) continue;
         placeEntrance(x, y);
     }

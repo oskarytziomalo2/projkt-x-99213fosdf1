@@ -51,6 +51,12 @@ static const Loot LOOT[NSTRUCT_T][14] = {
      {I_POT_STR,1,2,50},{I_TREASUREMAP,1,1,40},{I_ACC_LIFE,1,1,15}},
     {{I_GOLD,3,7,100},{I_EMERALD,3,7,90},{I_DIAMOND,1,2,50},{I_TREASUREMAP,1,1,60},{I_RAWMEAT,2,4,50},{I_ARROW,8,16,60},{I_SWORD3,1,1,30},{I_SEACHEST,1,1,50}},
     {{I_GOLD,1,4,80},{I_EMERALD,1,3,60},{I_SEACHEST,1,2,60},{I_ROD2,1,1,25},{I_SHELL,2,4,70},{I_TREASUREMAP,1,1,30},{I_WOOD,4,8,60}},
+    {{I_ARROW,8,16,80},{I_BOW,1,1,35},{I_IRON,2,4,60},{I_ARMOR1,1,1,25},{I_SWORD3,1,1,20},{I_TORCH,4,8,60},{I_BANDAGE,1,3,50},{I_EMERALD,1,3,50},{I_LANTERN,1,1,20}},
+    {{I_WHEAT,4,8,80},{I_SEEDS,4,8,80},{I_CARROT,2,5,60},{I_POTATO,2,5,60},{I_BREAD,2,4,60},{I_EGG,2,4,50},{I_HOE,1,1,30},{I_SADDLE,1,1,15},{I_APPLE,2,4,50},{I_EMERALD,1,2,35}},
+    {{I_BONE,4,8,90},{I_CANDLE,1,3,60},{I_GOLD,2,4,50},{I_POT_NIGHT,1,1,40},{I_ACC_OWL,1,1,8},{I_SWORD3,1,1,15},{I_EMERALD,1,3,50},{I_SEGG_ZOMBIE,1,1,10}},
+    {{I_COCONUT,2,4,70},{I_BUCKET_W,1,1,40},{I_GOLD,2,5,60},{I_CACTUSF,2,4,50},{I_POT_SPEED,1,1,30},{I_EMERALD,2,4,60},{I_DIAMOND,1,1,15},{I_ROD2,1,1,20}},
+    {{I_MANADUST,3,6,90},{I_AMETHYST,2,4,70},{I_CRYSTAL,1,2,50},{I_POT_MANA,1,2,50},{I_MANACRYSTAL,1,1,15},{I_CANDLE,2,4,50},{I_EMERALD,2,4,50},{I_WAND_FIRE,1,1,8},{I_WAND_ICE,1,1,8}},
+    {{I_SAPLING,2,4,70},{I_APPLESAP,1,2,40},{I_CHERRYSAP,1,2,40},{I_GRAPESEED,1,3,40},{I_DYE1,1,3,40},{I_DYE3,1,3,40},{I_PLANTPOT,1,2,40},{I_EMERALD,1,3,50}},
 };
 static void lootEnchant(Slot *s);
 static void fillChest(int c, int type) {
@@ -249,6 +255,115 @@ static void genTerrain(uint32_t seed) {
         if (S.ground[y][x] == G_STONE && S.obj[y][x] == O_ROCK) { if (dcount < 14) { S.obj[y][x] = O_DIAMOND; dcount++; } else { S.obj[y][x] = O_EMERALD; ecount++; } k++; }
     }
 }
+/* ---------- 5.8.1: more structures, and decorations around them ---------- */
+static int freeDeco(int x, int y) { return inW(x, y) && walkGround(S.ground[y][x]) && S.ground[y][x] != G_FLOOR && S.ground[y][x] != G_FARM && (S.obj[y][x] == O_NONE || isSoftPlant(S.obj[y][x])); }
+static void decoAt(int x, int y, int o) { if (freeDeco(x, y)) setO(x, y, o); }
+static void decorate(int x0, int y0, int w, int h, int style) {
+    /* a path to the door, flowers, barrels, lamps or banners around the outside */
+    int cx = x0 + w / 2;
+    for (int j = 0; j < 4; j++) { int y = y0 + h + j; if (inW(cx, y) && walkGround(S.ground[y][cx]) && S.ground[y][cx] != G_FLOOR && (S.obj[y][cx] == O_NONE || isSoftPlant(S.obj[y][cx]))) { S.obj[y][cx] = O_NONE; setG(cx, y, G_PATH); } }
+    for (int k = 0; k < 14; k++) {
+        int side = irand(0, 3), x, y;
+        if (side == 0) { x = x0 - 2 + irand(0, w + 3); y = y0 - 2; } else if (side == 1) { x = x0 - 2 + irand(0, w + 3); y = y0 + h + 1; }
+        else if (side == 2) { x = x0 - 2; y = y0 - 2 + irand(0, h + 3); } else { x = x0 + w + 1; y = y0 - 2 + irand(0, h + 3); }
+        if (x == cx) continue;
+        int r = irand(0, 99), o;
+        if (style == 1) o = r < 30 ? O_BONES : r < 50 ? O_DEADBUSH : r < 65 ? O_CANDLE : r < 80 ? O_URN : O_ROCK;
+        else if (style == 2) o = r < 40 ? O_FLOWER : r < 60 ? O_FLOWER2 : r < 75 ? O_SUNFLOWER : r < 88 ? O_BUSH : O_PLANTPOT;
+        else o = r < 30 ? O_FLOWER : r < 45 ? O_FLOWER2 : r < 60 ? O_BARREL : r < 70 ? O_HAY : r < 82 ? O_BUSH : r < 91 ? O_FENCE : O_PUMPKIN;
+        decoAt(x, y, o);
+    }
+    if (style != 1 && irand(0, 1)) decoAt(cx + 2, y0 + h + 1, O_LAMPPOST);
+    if (style == 0 && irand(0, 2) == 0) decoAt(cx - 2, y0 + h + 1, O_BANNER);
+}
+static void clearArea(int x0, int y0, int w, int h, int g) {
+    for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) if (inW(x0 + i, y0 + j)) { S.obj[y0 + j][x0 + i] = O_NONE; if (g >= 0 || !walkGround(S.ground[y0 + j][x0 + i])) S.ground[y0 + j][x0 + i] = g >= 0 ? g : G_GRASS; }
+}
+static int buildStruct2(int type, int x0, int y0) {   /* returns the centre offset; area used is at most 12x12 */
+    if (type == SR_TOWER) {
+        clearArea(x0 - 1, y0 - 1, 9, 9, -1);
+        for (int j = 0; j < 7; j++) for (int i = 0; i < 7; i++) {
+            int edge = i == 0 || j == 0 || i == 6 || j == 6; setG(x0 + i, y0 + j, G_FLOOR);
+            if (edge) setO(x0 + i, y0 + j, (i == 3 && j == 6) ? O_DOOR : ((i + j) & 1) ? O_BRICKW : O_WALLS);
+        }
+        setO(x0 + 1, y0 + 1, O_TORCH); setO(x0 + 5, y0 + 1, O_TORCH); placeChest(x0 + 3, y0 + 2, SR_TOWER);
+        setO(x0 + 1, y0 + 4, O_BARREL); setO(x0 + 5, y0 + 4, O_TABLE); setO(x0 + 4, y0 + 4, O_CHAIR);
+        decoAt(x0 + 2, y0 + 7, O_BANNER); decoAt(x0 + 4, y0 + 7, O_BANNER);
+        decorate(x0, y0, 7, 7, 0);
+    } else if (type == SR_FARM) {
+        clearArea(x0 - 1, y0 - 1, 12, 12, -1);
+        for (int j = 0; j < 5; j++) for (int i = 0; i < 6; i++) {
+            int edge = i == 0 || j == 0 || i == 5 || j == 4; setG(x0 + i, y0 + j, G_FLOOR);
+            if (edge) setO(x0 + i, y0 + j, (i == 2 && j == 4) ? O_DOOR : (j == 2 && (i == 0 || i == 5)) ? O_GLASSW : O_WALLW);
+        }
+        setO(x0 + 1, y0 + 1, O_BED); setO(x0 + 4, y0 + 1, O_STOVE); placeChest(x0 + 4, y0 + 3, SR_FARM); setO(x0 + 1, y0 + 3, O_TORCH);
+        for (int j = 0; j < 3; j++) for (int i = 0; i < 9; i++) {
+            int x = x0 + i, y = y0 + 7 + j; setG(x, y, G_FARM);
+            S.obj[y][x] = j == 1 ? O_CARROTS : (i % 4 == 0 ? O_POTATOES : O_WHEAT); S.ohp[y][x] = (int16_t)(120 + irand(0, 80));
+        }
+        for (int i = -1; i <= 9; i++) decoAt(x0 + i, y0 + 10, O_FENCE);
+        setO(x0 + 8, y0 + 2, O_WELL); setO(x0 + 7, y0 + 4, O_HAY); setO(x0 + 8, y0 + 4, O_HAY); setO(x0 + 9, y0 + 8, O_BANNER);
+        setG(x0 + 2, y0 + 5, G_PATH); setG(x0 + 2, y0 + 6, G_PATH);
+        return 4;
+    } else if (type == SR_GRAVEYARD) {
+        clearArea(x0 - 1, y0 - 1, 11, 9, -1);
+        for (int j = 0; j < 7; j++) for (int i = 0; i < 9; i++) {
+            int edge = i == 0 || j == 0 || i == 8 || j == 6;
+            if (edge) { if (!(i == 4 && j == 6)) setO(x0 + i, y0 + j, O_FENCE); }
+            else { setG(x0 + i, y0 + j, i == 4 ? G_PATH : G_FOREST); if (i != 4 && j % 2 == 1) setO(x0 + i, y0 + j, (i + j) % 3 ? O_WALLS : O_URN); }
+        }
+        setO(x0 + 4, y0 + 1, O_CANDLE); placeChest(x0 + 4, y0 + 2, SR_GRAVEYARD); setO(x0 + 3, y0 + 2, O_BONES); setO(x0 + 5, y0 + 2, O_CANDLE);
+        decorate(x0, y0, 9, 7, 1);
+    } else if (type == SR_OASIS) {
+        clearArea(x0 - 1, y0 - 1, 12, 12, -1);
+        int cx = x0 + 5, cy = y0 + 5;
+        for (int j = -5; j <= 5; j++) for (int i = -5; i <= 5; i++) {
+            float d = hypotf(i, j) + ((hash2(cx + i, cy + j, 31) & 255) / 255.f - 0.5f);
+            if (d < 2.6f) { setG(cx + i, cy + j, G_WATER); if ((hash2(cx + i, cy + j, 5) & 7) == 0) S.obj[cy + j][cx + i] = O_LILY; }
+            else if (d < 4.6f) { setG(cx + i, cy + j, G_GRASS); uint32_t h = hash2(cx + i, cy + j, 7) & 15; S.obj[cy + j][cx + i] = h < 3 ? O_PALM : h < 5 ? O_REEDS : h < 7 ? O_GRASS : h < 8 ? O_FLOWER : O_NONE; }
+            else if (d < 5.4f) setG(cx + i, cy + j, G_SAND);
+        }
+        for (int i = -1; i <= 1; i++) { S.obj[cy + 4][cx + i] = O_NONE; setG(cx + i, cy + 4, G_SAND); }
+        placeChest(cx + 1, cy + 4, SR_OASIS); setO(cx - 1, cy + 4, O_CAMPFIRE);
+        return 5;
+    } else if (type == SR_SHRINE) {
+        clearArea(x0 - 1, y0 - 1, 11, 11, -1);
+        int cx = x0 + 4, cy = y0 + 4;
+        for (int j = -4; j <= 4; j++) for (int i = -4; i <= 4; i++) { float d = hypotf(i, j); if (d < 4.5f) setG(cx + i, cy + j, d < 1.6f ? G_STONE : G_PATH); }
+        for (int k = 0; k < 8; k++) { float a = k * 0.785f; setO(cx + (int)lroundf(cosf(a) * 4), cy + (int)lroundf(sinf(a) * 4), O_WALLS); }
+        placeChest(cx, cy, SR_SHRINE);
+        setO(cx - 1, cy - 1, O_CANDLE); setO(cx + 1, cy - 1, O_CANDLE); setO(cx - 1, cy + 1, O_CANDLE); setO(cx + 1, cy + 1, O_CANDLE);
+        for (int k = 0; k < 5; k++) decoAt(cx - 6 + irand(0, 12), cy - 6 + irand(0, 12), O_SHROOMG);
+        return 4;
+    } else if (type == SR_GARDEN) {
+        clearArea(x0 - 1, y0 - 1, 11, 11, G_GRASS);
+        int cx = x0 + 4, cy = y0 + 4;
+        for (int k = -4; k <= 4; k++) { setG(cx + k, cy, G_PATH); setG(cx, cy + k, G_PATH); }
+        setO(cx, cy, O_WELL);
+        for (int j = -4; j <= 4; j++) for (int i = -4; i <= 4; i++) if (i && j && (abs(i) == 4 || abs(j) == 4)) setO(cx + i, cy + j, ((i + j) & 1) ? O_BUSH : O_FENCE);
+        for (int q = 0; q < 4; q++) { int sx = q & 1 ? 1 : -1, sy = q & 2 ? 1 : -1;
+            setO(cx + 2 * sx, cy + 2 * sy, q == 0 ? O_APPLETREE : q == 3 ? O_CHERRYTREE : O_SUNFLOWER);
+            setO(cx + 1 * sx, cy + 3 * sy, O_FLOWER); setO(cx + 3 * sx, cy + 1 * sy, O_FLOWER2); setO(cx + 3 * sx, cy + 3 * sy, O_PLANTPOT); }
+        setO(cx + 1, cy + 1, O_LAMPPOST); setO(cx - 1, cy - 1, O_LAMPPOST); setO(cx + 1, cy - 1, O_SOFA);
+        placeChest(cx - 1, cy + 1, SR_GARDEN);
+        return 4;
+    }
+    return 3;
+}
+static int struct2TypeAt(int g, float r) {
+    switch (g) {
+    case G_GRASS: return r < 0.3f ? SR_FARM : r < 0.55f ? SR_TOWER : r < 0.75f ? SR_GARDEN : r < 0.9f ? SR_SHRINE : SR_GRAVEYARD;
+    case G_FOREST: return r < 0.4f ? SR_GRAVEYARD : r < 0.7f ? SR_SHRINE : SR_TOWER;
+    case G_SAVANNA: return r < 0.4f ? SR_FARM : r < 0.7f ? SR_OASIS : SR_TOWER;
+    case G_DESERT: return r < 0.7f ? SR_OASIS : SR_SHRINE;
+    case G_SNOW: return r < 0.6f ? SR_TOWER : SR_SHRINE;
+    case G_STONE: return SR_TOWER;
+    case G_MYCEL: return SR_SHRINE;
+    case G_SWAMP: return SR_GRAVEYARD;
+    case G_JUNGLE: return r < 0.6f ? SR_SHRINE : SR_GARDEN;
+    }
+    return -1;
+}
 static void genStructs(uint32_t seed) {
     /* structures */
     uint32_t rs = seed + 50 + (uint32_t)(RX0 * 7 + RY0 * 13);
@@ -265,9 +380,28 @@ static void genStructs(uint32_t seed) {
         int t = structTypeAt(g, (hash2(tries, 3, rs) & 0xffff) / 65535.f);
         if (t < 0) continue;
         buildStruct(t, x, y);
+        { int W = t == SR_TEMPLE ? 9 : t == SR_SWAMPHUT || t == SR_CAMP || t == SR_MINE ? 5 : 7, H = t == SR_TEMPLE ? 9 : t == SR_CABIN ? 6 : W;
+          decorate(x, y, W, H, t == SR_SWAMPHUT || t == SR_RUINS ? 1 : t == SR_TEMPLE ? 2 : 0); }
         memset(&S.st[S.nst], 0, sizeof(Struct)); S.st[S.nst].x = x + 3; S.st[S.nst].y = y + 3; S.st[S.nst].type = t; S.st[S.nst].found = 0; S.nst++; made++;
         if (S.nst >= MAXSTRUCT - 60) break;
     }
+    /* 5.8.1: towers, farms, graveyards, oases, stone circles and gardens */
+    uint32_t rs2 = rs ^ 0x51u;
+    for (int tries = 0, made = 0; tries < 8000 && made < 26 && S.nst < MAXSTRUCT - 60; tries++) {
+        int x = RX0 + 12 + (int)(hash2(tries, 5, rs2) % (RS - 26)), y = RY0 + 12 + (int)(hash2(tries, 6, rs2) % (RS - 26));
+        int g = S.ground[y][x];
+        if (!walkGround(g) || g == G_SAND) continue;
+        if (abs(x - bx) + abs(y - by) < 24) continue;
+        int ok = 1;
+        for (int k = 0; k < S.nst && ok; k++) if (S.st[k].y < SURF && abs(S.st[k].x - x) + abs(S.st[k].y - y) < 30) ok = 0;
+        for (int j = -2; j <= 12 && ok; j++) for (int i = -2; i <= 12 && ok; i++) { if (!inW(x + i, y + j)) { ok = 0; break; } int gg = S.ground[y + j][x + i]; if (!walkGround(gg) || gg == G_FLOOR || gg == G_FARM || gg == G_PATH) ok = 0; }
+        if (!ok) continue;
+        int t = struct2TypeAt(g, (hash2(tries, 7, rs2) & 0xffff) / 65535.f);
+        if (t < 0) continue;
+        int c = buildStruct2(t, x, y);
+        memset(&S.st[S.nst], 0, sizeof(Struct)); S.st[S.nst].x = x + c; S.st[S.nst].y = y + c; S.st[S.nst].type = t; S.nst++; made++;
+    }
+
 }
 static void genRegion(int rx, int ry) {
     if (rx < 0 || ry < 0 || rx >= NREG || ry >= NREG || S.regionGen[ry][rx]) return;

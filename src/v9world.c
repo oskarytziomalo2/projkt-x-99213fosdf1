@@ -157,7 +157,7 @@ static void genSea(uint32_t seed) {
         S.obj[y][x] = O_NONE; placeChest(x, y, SR_WRECK); addStruct(x, y, SR_WRECK); wrecks++;
     }
     /* sea caves: an entrance on some islands, tunnelled to the nearest cave entrance */
-    for (int k = 0; k < S.nst && grottos < 3; k++) {
+    for (int k = 0; k < S.nst && grottos < 1; k++) {
         if (S.st[k].type != SR_ISLAND) continue;
         if (S.st[k].x < RX0 || S.st[k].x >= RX1 || S.st[k].y < RY0 || S.st[k].y >= RY1) continue;
         int x = S.st[k].x + 2, y = S.st[k].y + 1;
