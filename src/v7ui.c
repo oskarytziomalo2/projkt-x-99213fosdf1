@@ -13,8 +13,8 @@ static void scanWorlds(void) {
         FILE *f = fopen(p, "rb"); if (!f) continue;
         WorldInfo *w = &worlds[k];
         uint32_t m = 0; size_t got = fread(&m, 4, 1, f);
-        if (got == 1 && m == MAGIC && tmp) {
-            if (readStateFile(p, tmp)) {
+        if (got == 1 && (m == MAGIC || m == MAGIC8) && tmp) {
+            if (readStateFileEx(p, tmp, 1)) {
                 w->exists = 1; w->ver = 6; w->creative = tmp->creative; w->diff = tmp->diff; w->day = tmp->day; w->level = tmp->level; w->playTime = tmp->playTime;
                 snprintf(w->name, sizeof w->name, "%s", tmp->worldName[0] ? tmp->worldName : "Mój świat");
             }

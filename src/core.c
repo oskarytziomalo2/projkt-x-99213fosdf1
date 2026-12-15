@@ -22,6 +22,7 @@
 #define MAXSLOT 8
 static char curSave[80] = SAVEFILE;
 #define MAGIC 0x4D535636u
+#define MAGIC8 0x4D535638u   /* 5.8 save file: packed, only what exists */
 #define MAGIC_V5 0x4D535635u
 #define MAGIC_V4 0x4D535634u
 #define DAYLEN 480.f

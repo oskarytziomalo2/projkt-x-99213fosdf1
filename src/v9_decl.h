@@ -1,5 +1,5 @@
 /* v9 (5.3) forward declarations */
-#define GAME_VERSION "5.7.2"
+#define GAME_VERSION "5.8.0"
 static volatile int updState;            /* 0 nothing, 1 update available, 2 downloading, 3 ready -> restart, 4 failed */
 static char updVer[32]; static volatile float updProg;
 static void (*platformUpdate)(void) = 0;
@@ -56,3 +56,9 @@ static int minimapOn = 1;
 static void v10AbilHud(int x, int y);
 static void (*platformOpenSaves)(void) = 0;
 static void backupWorld(const char *path);
+
+/* 5.8 big world */
+static void netRegionGenerated(int rx, int ry);
+static int netHostDedicatedFlag(void);
+static void genRegion(int rx, int ry);
+static int readStateFileEx(const char *path, State *out, int hdrOnly);

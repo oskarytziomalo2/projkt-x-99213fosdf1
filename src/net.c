@@ -34,66 +34,136 @@ static int rleDecode(const uint8_t *src, int n, uint8_t *dst, int max) {
     for (int i = 0; i + 1 < n && o < max; i += 2) { int c = src[i]; for (int k = 0; k < c && o < max; k++) dst[o++] = src[i + 1]; }
     return o;
 }
+/* 5.8: the world travels region by region - only regions that have been generated */
+static int encodeRegion(int rx, int ry, uint8_t *out) {
+    static uint8_t tmp[RS * RS];
+    int o = 0;
+    for (int L = 0; L < 2; L++) {
+        int y0 = (L ? CAVE0 : 0) + ry * RS, x0 = rx * RS;
+        for (int k = 0; k < 4; k++) {
+            for (int j = 0; j < RS; j++) {
+                if (k == 0) memcpy(tmp + j * RS, &S.ground[y0 + j][x0], RS);
+                else if (k == 1) memcpy(tmp + j * RS, &S.obj[y0 + j][x0], RS);
+                else for (int i = 0; i < RS; i++) tmp[j * RS + i] = (uint8_t)(((uint16_t)S.ohp[y0 + j][x0 + i]) >> ((k - 2) * 8));
+            }
+            int n = rleEncode(tmp, RS * RS, out + o + 4); int32_t nn = n; memcpy(out + o, &nn, 4); o += 4 + n;
+        }
+    }
+    return o;
+}
+static int decodeRegion(int rx, int ry, const uint8_t *b, int len) {
+    static uint8_t tmp[RS * RS];
+    int o = 0;
+    for (int L = 0; L < 2; L++) {
+        int y0 = (L ? CAVE0 : 0) + ry * RS, x0 = rx * RS;
+        for (int k = 0; k < 4; k++) {
+            int32_t n; if (o + 4 > len) return -1; memcpy(&n, b + o, 4); o += 4;
+            if (n < 0 || o + n > len) return -1;
+            memset(tmp, 0, sizeof tmp); rleDecode(b + o, n, tmp, RS * RS); o += n;
+            for (int j = 0; j < RS; j++) {
+                if (k == 0) memcpy(&S.ground[y0 + j][x0], tmp + j * RS, RS);
+                else if (k == 1) memcpy(&S.obj[y0 + j][x0], tmp + j * RS, RS);
+                else for (int i = 0; i < RS; i++) { uint16_t v = (uint16_t)S.ohp[y0 + j][x0 + i]; v = k == 2 ? (uint16_t)((v & 0xff00) | tmp[j * RS + i]) : (uint16_t)((v & 0x00ff) | (tmp[j * RS + i] << 8)); S.ohp[y0 + j][x0 + i] = (int16_t)v; }
+            }
+            for (int j = 0; j < RS; j++) { memcpy(&shadowG[y0 + j][x0], &S.ground[y0 + j][x0], RS); memcpy(&shadowO[y0 + j][x0], &S.obj[y0 + j][x0], RS); }
+        }
+    }
+    return o;
+}
+#define REGMAX (2 * 4 * (RS * RS * 2 + 4))
 static uint8_t *buildWorldSnapshot(int *outLen) {
-    int cells = WW * WH;
-    uint8_t *buf = malloc(cells * 2 * 4 + 65536);
-    uint8_t *tmp = malloc(cells * 2);
+    int ng = 0; for (int j = 0; j < NREG; j++) for (int i = 0; i < NREG; i++) ng += S.regionGen[j][i] != 0;
+    uint8_t *buf = malloc((size_t)ng * REGMAX + sizeof(Struct) * MAXSTRUCT + MAXCHEST * 4 + 65536);
     int o = 0;
     #define PUT(p, n) do { memcpy(buf + o, p, n); o += n; } while (0)
-    int32_t hdr[8] = {MAGIC, WW, WH, S.day, S.diff, S.rain, S.storm, S.nst};
-    PUT(hdr, sizeof hdr); PUT(&S.time, 4); PUT(&S.spawnX, 4); PUT(&S.spawnY, 4);
-    PUT(S.st, sizeof(Struct) * MAXSTRUCT);
-    const uint8_t *layers[3] = {&S.ground[0][0], &S.obj[0][0], 0};
-    for (int L = 0; L < 2; L++) { int n = rleEncode(layers[L], cells, buf + o + 4); int32_t nn = n; memcpy(buf + o, &nn, 4); o += 4 + n; }
-    for (int k = 0; k < 2; k++) { for (int i = 0; i < cells; i++) tmp[i] = (uint8_t)(((uint16_t)(&S.ohp[0][0])[i]) >> (k * 8)); int n = rleEncode(tmp, cells, buf + o + 4); int32_t nn = n; memcpy(buf + o, &nn, 4); o += 4 + n; }
+    int32_t hdr[8] = {MAGIC8, WW, WH, S.day, S.diff, S.rain, S.storm, S.nst};
+    PUT(hdr, sizeof hdr); PUT(&S.time, 4); PUT(&S.spawnX, 4); PUT(&S.spawnY, 4); PUT(&S.worldSeed, 4);
+    PUT(S.st, sizeof(Struct) * S.nst);
+    PUT(&ng, 4);
+    for (int j = 0; j < NREG; j++) for (int i = 0; i < NREG; i++) if (S.regionGen[j][i]) { uint8_t rr[2] = {(uint8_t)i, (uint8_t)j}; PUT(rr, 2); o += encodeRegion(i, j, buf + o); }
     /* chests: positions only (contents fetched on demand) */
     int nc = 0; for (int i = 0; i < MAXCHEST; i++) if (S.chest[i].used) nc++;
     PUT(&nc, 4);
     for (int i = 0; i < MAXCHEST; i++) if (S.chest[i].used) { int16_t xy[2] = {S.chest[i].x, S.chest[i].y}; PUT(xy, 4); }
     #undef PUT
-    free(tmp); *outLen = o; return buf;
+    *outLen = o; return buf;
 }
 static int applyWorldSnapshot(const uint8_t *b, int len) {
-    int o = 0, cells = WW * WH;
+    int o = 0;
     #define GET(p, n) do { if (o + (n) > len) return 0; memcpy(p, b + o, n); o += n; } while (0)
     int32_t hdr[8]; GET(hdr, sizeof hdr);
-    if (hdr[0] != (int32_t)MAGIC || hdr[1] != WW || hdr[2] != WH) return 0;
+    if (hdr[0] != (int32_t)MAGIC8 || hdr[1] != WW || hdr[2] != WH || hdr[7] < 0 || hdr[7] > MAXSTRUCT) return 0;
     S.day = hdr[3]; S.diff = hdr[4]; S.rain = hdr[5]; S.storm = hdr[6]; S.nst = hdr[7];
-    GET(&S.time, 4); GET(&S.spawnX, 4); GET(&S.spawnY, 4);
-    GET(S.st, sizeof(Struct) * MAXSTRUCT);
+    GET(&S.time, 4); GET(&S.spawnX, 4); GET(&S.spawnY, 4); GET(&S.worldSeed, 4);
+    GET(S.st, sizeof(Struct) * S.nst);
     for (int s = 0; s < S.nst; s++) S.st[s].found = 0;
-    uint8_t *layers[2] = {&S.ground[0][0], &S.obj[0][0]};
-    for (int L = 0; L < 2; L++) { int32_t n; GET(&n, 4); if (o + n > len) return 0; rleDecode(b + o, n, layers[L], cells); o += n; }
-    uint8_t *tmp = malloc(cells);
-    for (int k = 0; k < 2; k++) {
-        int32_t n; if (o + 4 > len) { free(tmp); return 0; } memcpy(&n, b + o, 4); o += 4;
-        if (o + n > len) { free(tmp); return 0; }
-        rleDecode(b + o, n, tmp, cells); o += n;
-        for (int i = 0; i < cells; i++) { uint16_t v = (uint16_t)(&S.ohp[0][0])[i]; v = k == 0 ? (uint16_t)((v & 0xff00) | tmp[i]) : (uint16_t)((v & 0x00ff) | (tmp[i] << 8)); (&S.ohp[0][0])[i] = (int16_t)v; }
+    memset(shadowG, 0, sizeof shadowG); memset(shadowO, 0, sizeof shadowO);
+    int ng; GET(&ng, 4); if (ng < 0 || ng > NREG * NREG) return 0;
+    for (int k = 0; k < ng; k++) {
+        uint8_t rr[2]; GET(rr, 2); if (rr[0] >= NREG || rr[1] >= NREG) return 0;
+        int n = decodeRegion(rr[0], rr[1], b + o, len - o); if (n < 0) return 0; o += n;
+        S.regionGen[rr[1]][rr[0]] = 1;
     }
-    free(tmp);
     memset(S.chest, 0, sizeof S.chest);
     int nc = 0; GET(&nc, 4);
     for (int i = 0; i < nc && i < MAXCHEST; i++) { int16_t xy[2]; GET(xy, 4); S.chest[i].used = 1; S.chest[i].looted = 1; S.chest[i].x = xy[0]; S.chest[i].y = xy[1]; }
     #undef GET
-    memcpy(shadowG, S.ground, sizeof shadowG); memcpy(shadowO, S.obj, sizeof shadowO);
     return 1;
 }
+/* host: a region was just generated - remember it as sent-state and push it to every client */
+static uint8_t *regRxBuf; static int regRxLen, regRxGot;
+static void netRegionGenerated(int rx, int ry) {
+    int y0s = ry * RS, y0c = CAVE0 + ry * RS, x0 = rx * RS;
+    for (int j = 0; j < RS; j++) {
+        memcpy(&shadowG[y0s + j][x0], &S.ground[y0s + j][x0], RS); memcpy(&shadowO[y0s + j][x0], &S.obj[y0s + j][x0], RS);
+        memcpy(&shadowG[y0c + j][x0], &S.ground[y0c + j][x0], RS); memcpy(&shadowO[y0c + j][x0], &S.obj[y0c + j][x0], RS);
+    }
+    if (netMode != NM_HOST) return;
+    uint8_t *buf = malloc(REGMAX + sizeof(Struct) * MAXSTRUCT + MAXCHEST * 4 + 64); if (!buf) return;
+    int o = 0;
+    buf[o++] = (uint8_t)rx; buf[o++] = (uint8_t)ry;
+    memcpy(buf + o, &S.nst, 4); o += 4; memcpy(buf + o, S.st, sizeof(Struct) * S.nst); o += sizeof(Struct) * S.nst;
+    int ncPos = o, nc = 0; o += 4;
+    for (int i = 0; i < MAXCHEST; i++) if (S.chest[i].used && S.chest[i].x >= x0 && S.chest[i].x < x0 + RS && ((S.chest[i].y >= y0s && S.chest[i].y < y0s + RS) || (S.chest[i].y >= y0c && S.chest[i].y < y0c + RS))) {
+        int16_t xy[2] = {S.chest[i].x, S.chest[i].y}; memcpy(buf + o, xy, 4); o += 4; nc++; }
+    memcpy(buf + ncPos, &nc, 4);
+    o += encodeRegion(rx, ry, buf + o);
+    for (int p = 0; p < MAXP; p++) if (p != myId && NP[p].active) {
+        for (int off = 0; off < o; off += 60000) {
+            int k = o - off < 60000 ? o - off : 60000;
+            WBuf b; wb_init(&b, MSG_REGPART); wb_i32(&b, off); wb_i32(&b, o); wb_put(&b, buf + off, k); netSendTo(p, &b, 1);
+        }
+        WBuf b; wb_init(&b, MSG_REGEND); netSendTo(p, &b, 1);
+    }
+    free(buf);
+}
+static void applyRegionPacket(const uint8_t *b, int len) {
+    if (len < 10) return;
+    int o = 0, rx = b[o++], ry = b[o++]; if (rx >= NREG || ry >= NREG) return;
+    int nst; memcpy(&nst, b + o, 4); o += 4; if (nst < 0 || nst > MAXSTRUCT || o + (int)sizeof(Struct) * nst + 4 > len) return;
+    for (int k = 0; k < nst; k++) { uint8_t found = k < S.nst ? S.st[k].found : 0; memcpy(&S.st[k], b + o + k * sizeof(Struct), sizeof(Struct)); S.st[k].found = found; }
+    S.nst = nst; o += sizeof(Struct) * nst;
+    int nc; memcpy(&nc, b + o, 4); o += 4; if (nc < 0 || o + nc * 4 > len) return;
+    for (int i = 0; i < nc; i++) { int16_t xy[2]; memcpy(xy, b + o + i * 4, 4); if (chestAt(xy[0], xy[1]) < 0) { int c = chestNew(xy[0], xy[1]); if (c >= 0) S.chest[c].looted = 1; } }
+    o += nc * 4;
+    if (decodeRegion(rx, ry, b + o, len - o) >= 0) S.regionGen[ry][rx] = 1;
+}
+static int netHostDedicatedFlag(void);
 
 /* ---------------- player profile for joining other worlds ---------------- */
 #define MPFILE DIR_SET "/minesurvival_mp_gracz.dat"
-typedef struct { uint32_t magic; Slot inv[36]; Slot armor, acc; float hp, hunger, thirst; int quest, stat[Q_STATS]; uint8_t crafted[256]; char name[24]; uint8_t explored[WH][WW / 8]; float bedX, bedY; int hasBed;
+typedef struct { uint32_t magic; Slot inv[36]; Slot armor, acc; float hp, hunger, thirst; int quest, stat[Q_STATS]; uint8_t crafted[256]; char name[24]; uint8_t explored[800][50]; float bedX, bedY; int hasBed;
                  int xp, level, skillPts, skill[8]; uint32_t ach[2]; int vqType, vqItem, vqNeed, vqHave, vqReward, vqVillage, riding, horseSeed; } MPProfile;
 static void saveProfile(void) {
     static MPProfile p; memset(&p, 0, sizeof p); p.magic = MAGIC;
     memcpy(p.inv, S.inv, sizeof p.inv); p.armor = S.armor; p.acc = S.acc; p.hp = S.hp; p.hunger = S.hunger; p.thirst = S.thirst;
     p.quest = S.quest; memcpy(p.stat, S.stat, sizeof p.stat); memcpy(p.crafted, S.crafted, sizeof p.crafted); memcpy(p.name, myName, 24);
-    memcpy(p.explored, S.explored, sizeof p.explored); p.bedX = S.bedX; p.bedY = S.bedY; p.hasBed = S.hasBed;
+    p.bedX = S.bedX; p.bedY = S.bedY; p.hasBed = S.hasBed;
     p.xp = S.xp; p.level = S.level; p.skillPts = S.skillPts; memcpy(p.skill, S.skill, sizeof p.skill); memcpy(p.ach, S.ach, sizeof p.ach);
     p.vqType = S.vqType; p.vqItem = S.vqItem; p.vqNeed = S.vqNeed; p.vqHave = S.vqHave; p.vqReward = S.vqReward; p.vqVillage = S.vqVillage; p.riding = S.riding; p.horseSeed = S.horseSeed;
     FILE *f = fopen(MPFILE, "wb"); if (f) { fwrite(&p, sizeof p, 1, f); fclose(f); }
 }
-#define OLDPROF(N) typedef struct { uint32_t magic; Slot inv[36]; Slot armor, acc; float hp, hunger, thirst; int quest, stat[Q_STATS]; uint8_t crafted[N]; char name[24]; uint8_t explored[WH][WW / 8]; float bedX, bedY; int hasBed; \
+#define OLDPROF(N) typedef struct { uint32_t magic; Slot inv[36]; Slot armor, acc; float hp, hunger, thirst; int quest, stat[Q_STATS]; uint8_t crafted[N]; char name[24]; uint8_t explored[800][50]; float bedX, bedY; int hasBed; \
                  int xp, level, skillPts, skill[8]; uint32_t ach[2]; int vqType, vqItem, vqNeed, vqHave, vqReward, vqVillage, riding, horseSeed; } MPProfile##N;
 OLDPROF(146)
 OLDPROF(156)
@@ -112,7 +182,7 @@ static int loadProfile(void) {
     if (!ok) return 0;
     memcpy(S.inv, p.inv, sizeof p.inv); S.armor = p.armor; S.acc = p.acc; S.hp = p.hp > 10 ? p.hp : 100; S.hunger = p.hunger; S.thirst = p.thirst;
     S.quest = p.quest; memcpy(S.stat, p.stat, sizeof p.stat); memcpy(S.crafted, p.crafted, sizeof p.crafted);
-    memcpy(S.explored, p.explored, sizeof S.explored); S.bedX = p.bedX; S.bedY = p.bedY; S.hasBed = p.hasBed;
+    S.bedX = p.bedX; S.bedY = p.bedY; S.hasBed = p.hasBed;
     S.xp = p.xp; S.level = p.level < 1 ? 1 : p.level; S.skillPts = p.skillPts; memcpy(S.skill, p.skill, sizeof p.skill); memcpy(S.ach, p.ach, sizeof p.ach);
     S.vqType = p.vqType; S.vqItem = p.vqItem; S.vqNeed = p.vqNeed; S.vqHave = p.vqHave; S.vqReward = p.vqReward; S.vqVillage = p.vqVillage; S.riding = p.riding; S.horseSeed = p.horseSeed;
     if (S.hp > maxHp()) S.hp = maxHp();
@@ -121,6 +191,7 @@ static int loadProfile(void) {
 
 /* ---------------- session control ---------------- */
 static int netHostDedicated = 0;
+static int netHostDedicatedFlag(void) { return netHostDedicated; }
 static void netReset(void) {
     netHostDedicated = 0; netCfg = srvCfg; netCfg.mapMarkers = 1; netCfg.farPlayers = 1; netCfg.keepInv = 0;
     memset(NP, 0, sizeof NP); netConnecting = 0; netWorldReady = 0; netHostConn = -1; netHostKind = PK_NONE; netHostSid = 0;
@@ -227,17 +298,25 @@ static void netSendMobs(void) {
     }
     { WBuf b; wb_init(&b, MSG_FX); wb_f32(&b, S.tornX); wb_f32(&b, S.tornY); wb_f32(&b, S.tornT); wb_f32(&b, meteorX); wb_f32(&b, meteorY); wb_f32(&b, meteorT); netBroadcast(&b, 0, -1); }
 }
+/* only the area around players is compared - the world is far too big to scan every tick.
+   Changes far away are sent once somebody comes close. */
+static void netScanBox(WBuf *b, int *cnt, float px_, float py_) {
+    int cx = (int)px_, cy = (int)py_, R = 44;
+    int x0 = cx - R < 0 ? 0 : cx - R, x1 = cx + R >= WW ? WW - 1 : cx + R;
+    int lo = cy >= CAVE0 ? CAVE0 : 0, hi = cy >= CAVE0 ? WH : SURF;
+    int y0 = cy - R < lo ? lo : cy - R, y1 = cy + R >= hi ? hi - 1 : cy + R;
+    for (int y = y0; y <= y1 && *cnt < 3000; y++) {
+        if (!memcmp(&shadowG[y][x0], &S.ground[y][x0], x1 - x0 + 1) && !memcmp(&shadowO[y][x0], &S.obj[y][x0], x1 - x0 + 1)) continue;
+        for (int x = x0; x <= x1 && *cnt < 3000; x++) if (shadowG[y][x] != S.ground[y][x] || shadowO[y][x] != S.obj[y][x]) {
+            shadowG[y][x] = S.ground[y][x]; shadowO[y][x] = S.obj[y][x];
+            wb_u16(b, x); wb_u16(b, y); wb_u8(b, S.ground[y][x]); wb_u8(b, S.obj[y][x]); wb_u16(b, (uint16_t)S.ohp[y][x]); (*cnt)++;
+        }
+    }
+}
 static void netSendTiles(void) {
     WBuf b; wb_init(&b, MSG_TILES); int cntPos = b.n; wb_u16(&b, 0); int cnt = 0;
-    for (int y = 0; y < WH; y++) {
-        if (!memcmp(shadowG[y], S.ground[y], WW) && !memcmp(shadowO[y], S.obj[y], WW)) continue;
-        for (int x = 0; x < WW; x++) if (shadowG[y][x] != S.ground[y][x] || shadowO[y][x] != S.obj[y][x]) {
-            shadowG[y][x] = S.ground[y][x]; shadowO[y][x] = S.obj[y][x];
-            wb_u16(&b, x); wb_u16(&b, y); wb_u8(&b, S.ground[y][x]); wb_u8(&b, S.obj[y][x]); wb_u16(&b, (uint16_t)S.ohp[y][x]); cnt++;
-            if (cnt >= 3000) break;
-        }
-        if (cnt >= 3000) break;
-    }
+    if (!(netMode == NM_HOST && netHostDedicated)) netScanBox(&b, &cnt, S.px, S.py);
+    if (netMode == NM_HOST) for (int p = 0; p < MAXP; p++) if (p != myId && NP[p].active) netScanBox(&b, &cnt, NP[p].x, NP[p].y);
     if (!cnt) return;
     uint16_t c16 = (uint16_t)cnt; memcpy(b.d + cntPos, &c16, 2);
     netToHostOrAll(&b, 1);
@@ -440,10 +519,16 @@ static void netHandle(int from, int kind, int conn, uint64_t sid, const uint8_t 
     case MSG_FULL: snprintf(netError, sizeof netError, rb_u8(&r) ? "Inna wersja gry niż u gospodarza." : "Serwer jest pełny."); netStop(0); mode = MODE_TITLE; break;
     case MSG_WELCOME: {
         myId = rb_u8(&r); float x = rb_f32(&r), y = rb_f32(&r); netWorldLen = rb_i32(&r);
-        if (netWorldLen <= 0 || netWorldLen > 32 * 1024 * 1024) { netStop(0); break; }
+        if (netWorldLen <= 0 || netWorldLen > 128 * 1024 * 1024) { netStop(0); break; }
         free(netWorldBuf); netWorldBuf = malloc(netWorldLen); netWorldGot = 0;
         S.px = x; S.py = y; break; }
     case MSG_WORLD: { int o = rb_i32(&r), k = n - r.p; if (netWorldBuf && o >= 0 && o + k <= netWorldLen) { memcpy(netWorldBuf + o, d + r.p, k); netWorldGot += k; } break; }
+    case MSG_REGPART: { int o = rb_i32(&r), tot = rb_i32(&r), k = n - r.p;
+        if (tot <= 0 || tot > 16 * 1024 * 1024) break;
+        if (o == 0 || !regRxBuf || regRxLen != tot) { free(regRxBuf); regRxBuf = malloc(tot); regRxLen = tot; regRxGot = 0; }
+        if (regRxBuf && o >= 0 && o + k <= regRxLen) { memcpy(regRxBuf + o, d + r.p, k); regRxGot += k; }
+        break; }
+    case MSG_REGEND: if (regRxBuf && regRxGot >= regRxLen) applyRegionPacket(regRxBuf, regRxLen); free(regRxBuf); regRxBuf = 0; regRxLen = regRxGot = 0; break;
     case MSG_WORLDEND: {
         float px0 = S.px, py0 = S.py;
         Slot inv[36]; memcpy(inv, S.inv, sizeof inv);

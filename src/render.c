@@ -657,15 +657,24 @@ static void drawFlyers(float dt) {
 }
 
 static int bl0(void) { return ((int)(gtime * 3)) & 1; }
+static int mapZoom = 0, mapDragging, mapLastMX, mapLastMY; static float mapPanX, mapPanY;
+static const int MAPVIEW[3] = {400, 900, 2000};
+static float mapScale(void) { return MAPVIEW[mapZoom] / 320.f; }
 static void drawBigMap(void) {
     rectA(0, 0, SW, SH, 0, 170);
-    const int M = 320; /* map drawn at 320x320, sampling the 400x400 world */
+    const int M = 320; /* 5.8: the map shows a window around the player - wheel zooms, drag moves */
     int x0 = SW / 2 - M / 2 - 50, y0 = SH / 2 - M / 2 + 8;
     panel(x0 - 6, y0 - 22, M + 12, M + 28, 0x2a2620);
     int cave = S.py >= CAVE0, Y0 = cave ? CAVE0 : 0;
+    int VW = MAPVIEW[mapZoom];
+    float pcx = S.px + mapPanX, pcy = (cave ? S.py - CAVE0 : S.py) + mapPanY;
+    if (pcx < VW / 2) pcx = VW / 2; if (pcx > WW - VW / 2) pcx = WW - VW / 2;
+    if (pcy < VW / 2) pcy = VW / 2; if (pcy > SURF - VW / 2) pcy = SURF - VW / 2;
+    mapPanX = pcx - S.px; mapPanY = pcy - (cave ? S.py - CAVE0 : S.py);
+    int VX0 = (int)pcx - VW / 2, VY0 = (int)pcy - VW / 2;
     textC(cave ? "Mapa jaskiń (M - zamknij)" : "Mapa świata (M - zamknij)", x0 + M / 2, y0 - 17, 1, 0xffe080);
     for (int y = 0; y < M; y++) for (int x = 0; x < M; x++) {
-        int wx = x * WW / M, wy = Y0 + y * SURF / M;
+        int wx = VX0 + x * VW / M, wy = Y0 + VY0 + y * VW / M;
         if (!isExplored(wx, wy)) { px(x0 + x, y0 + y, ((wx * 7 + wy * 13) & 3) ? 0x2e2620 : 0x38301f); continue; }
         int g = S.ground[wy][wx], o = S.obj[wy][wx]; uint32_t c = GCOL[g];
         if (isTree(o)) c = mixc(c, 0x1a4a1a, 140); else if (o == O_ROCK) c = 0x8a8a8a; else if (o == O_IRON) c = 0xe0a070;
@@ -675,28 +684,33 @@ static void drawBigMap(void) {
         if (o == O_CAVEDOWN || o == O_CAVEUP) c = 0xffff60;
         px(x0 + x, y0 + y, c);
     }
-    #define MX(wx) (x0 + (int)(wx) * M / WW)
-    #define MY(wy) (y0 + ((int)(wy) - Y0) * M / SURF)
+    #define MX(wx) (x0 + ((int)(wx) - VX0) * M / VW)
+    #define MY(wy) (y0 + ((int)(wy) - Y0 - VY0) * M / VW)
+    #define INMAP(wx, wy) ((int)(wx) >= VX0 && (int)(wx) < VX0 + VW && (int)(wy) - Y0 >= VY0 && (int)(wy) - Y0 < VY0 + VW)
     for (int k = 0; k < S.nst; k++) {
-        if (layerOf(S.st[k].y) != cave) continue;
+        if (layerOf(S.st[k].y) != cave || !INMAP(S.st[k].x, S.st[k].y)) continue;
         int sx = MX(S.st[k].x), sy = MY(S.st[k].y);
         uint32_t c = S.st[k].type == SR_VILLAGE ? 0x60ff60 : S.st[k].type == SR_ISLAND ? 0x60e0ff : S.st[k].type == SR_DUNGEON ? 0xb080ff : S.st[k].type == SR_SHIP ? 0xff5050 : S.st[k].type == SR_WRECK ? 0x8ac0e0 : 0xffd040;
         if (S.st[k].found) { rect(sx - 2, sy - 2, 5, 5, 0x101010); rect(sx - 1, sy - 1, 3, 3, c); if (S.st[k].type == SR_VILLAGE) textS("W", sx + 3, sy - 4, 1, 0x90ff90); }
         else if (isExplored(S.st[k].x, S.st[k].y)) textS("?", sx - 2, sy - 5, 1, ((int)(gtime * 2) & 1) ? 0xffffff : c);
     }
-    if (S.hasTreasure && !cave) { int sx = MX(S.treasureX), sy = MY(S.treasureY); uint32_t c = bl0() ? 0xff2020 : 0xffe060; for (int k = -3; k <= 3; k++) { rect(sx + k - 1, sy + k, 3, 1, c); rect(sx + k - 1, sy - k, 3, 1, c); } }
-    if (S.hasBed && !cave) { int sx = MX(S.bedX), sy = MY(S.bedY); rect(sx - 2, sy - 2, 5, 5, 0x101010); rect(sx - 1, sy - 1, 3, 3, 0xff4060); }
-    for (int g = 0; g < MAXGRAVE; g++) if (S.graves[g].used && layerOf(S.graves[g].y) == cave) { int sx = MX(S.graves[g].x), sy = MY(S.graves[g].y); textS("+", sx - 2, sy - 5, 1, 0xe0e0e0); }
-    for (int i = 0; i < MAXMOB; i++) if (S.mob[i].type == M_TRADER && !cave) { int sx = MX(S.mob[i].x), sy = MY(S.mob[i].y); rect(sx - 2, sy - 2, 5, 5, 0xd060ff); }
-    if (netMode != NM_NONE && netCfg.mapMarkers) for (int p = 0; p < MAXP; p++) if (p != myId && NP[p].active && layerOf(NP[p].y) == cave) rect(MX(NP[p].x) - 2, MY(NP[p].y) - 2, 5, 5, SHIRTC[NP[p].skin[0] % 10]);
+    if (S.hasTreasure && !cave && INMAP(S.treasureX, S.treasureY)) { int sx = MX(S.treasureX), sy = MY(S.treasureY); uint32_t c = bl0() ? 0xff2020 : 0xffe060; for (int k = -3; k <= 3; k++) { rect(sx + k - 1, sy + k, 3, 1, c); rect(sx + k - 1, sy - k, 3, 1, c); } }
+    if (S.hasBed && !cave && INMAP(S.bedX, S.bedY)) { int sx = MX(S.bedX), sy = MY(S.bedY); rect(sx - 2, sy - 2, 5, 5, 0x101010); rect(sx - 1, sy - 1, 3, 3, 0xff4060); }
+    for (int g = 0; g < MAXGRAVE; g++) if (S.graves[g].used && layerOf(S.graves[g].y) == cave && INMAP(S.graves[g].x, S.graves[g].y)) { int sx = MX(S.graves[g].x), sy = MY(S.graves[g].y); textS("+", sx - 2, sy - 5, 1, 0xe0e0e0); }
+    for (int i = 0; i < MAXMOB; i++) if (S.mob[i].type == M_TRADER && !cave && INMAP(S.mob[i].x, S.mob[i].y)) { int sx = MX(S.mob[i].x), sy = MY(S.mob[i].y); rect(sx - 2, sy - 2, 5, 5, 0xd060ff); }
+    if (netMode != NM_NONE && netCfg.mapMarkers) for (int p = 0; p < MAXP; p++) if (p != myId && NP[p].active && layerOf(NP[p].y) == cave && INMAP(NP[p].x, NP[p].y)) rect(MX(NP[p].x) - 2, MY(NP[p].y) - 2, 5, 5, SHIRTC[NP[p].skin[0] % 10]);
     int bl = ((int)(gtime * 3)) & 1;
-    rect(MX(S.px) - 2, MY(S.py) - 2, 5, 5, bl ? 0xffffff : 0xff00ff);
+    if (INMAP(S.px, S.py)) rect(MX(S.px) - 2, MY(S.py) - 2, 5, 5, bl ? 0xffffff : 0xff00ff);
     static const char *LEG[] = {"Łąka", "Las", "Tajga", "Pustynia", "Góry", "Bagno", "Dżungla", "Sawanna", "Wioska", "Wyspa", "Budowle", "Wejście do jaskini"};
     static const uint32_t LC[] = {0x58a040, 0x2e7a2e, 0xe8eef4, 0xe0b868, 0x7a7468, 0x4e5a2c, 0x1a6a24, 0xb4a650, 0x60ff60, 0x60e0ff, 0xffd040, 0xffff60};
     for (int i = 0; i < 12; i++) { rect(x0 + M + 14, y0 + 4 + i * 14, 8, 8, LC[i]); text(LEG[i], x0 + M + 26, y0 + 2 + i * 14, 0xffffff); }
     char b[48]; snprintf(b, 48, "Odkryto: %d/%d", S.stat[ST_STRUCTS], S.nst); text(b, x0 + M + 14, y0 + 4 + 12 * 14 + 6, 0xffe080);
-    int ex = 0, land = 0; for (int y = Y0; y < Y0 + SURF; y += 4) for (int x = 0; x < WW; x += 4) if (cave ? S.obj[y][x] != O_CAVEROCK : walkGround(S.ground[y][x])) { land++; if (isExplored(x, y)) ex++; }
+    int ex = 0, land = 0; for (int y = Y0; y < Y0 + SURF; y += 8) for (int x = 0; x < WW; x += 8) if (S.regionGen[(y - Y0) / RS][x / RS] && (cave ? S.obj[y][x] != O_CAVEROCK : walkGround(S.ground[y][x]))) { land++; if (isExplored(x, y)) ex++; }
     snprintf(b, 48, "Zwiedzono: %d%%", land ? ex * 100 / land : 0); text(b, x0 + M + 14, y0 + 4 + 13 * 14 + 8, 0xc0e0ff);
     rect(x0 + M + 14, y0 + 4 + 15 * 14 + 4, 5, 5, 0xff4060); text("Łóżko", x0 + M + 24, y0 + 4 + 15 * 14 + 1, 0xffffff);
     text("+  Grób", x0 + M + 14, y0 + 4 + 16 * 14 + 2, 0xffffff);
+    static const char *ZN[3] = {"Zoom: blisko", "Zoom: średnio", "Zoom: cały świat"};
+    text(ZN[mapZoom], x0 + M + 14, y0 + 4 + 18 * 14, 0xffe080);
+    text("Kółko - zoom", x0 + M + 14, y0 + 4 + 19 * 14, 0xa0a0a0);
+    text("Przeciągnij - przesuń", x0 + M + 14, y0 + 4 + 20 * 14, 0xa0a0a0);
 }

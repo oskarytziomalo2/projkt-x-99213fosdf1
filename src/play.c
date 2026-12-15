@@ -513,14 +513,39 @@ static void dieOld(void) {
 
 static int biomeAtPlayer(void) { return S.ground[(int)S.py][(int)S.px]; }
 
+/* 5.8: generate the regions around every player (host / singleplayer; clients get them from the host) */
+#define REGION_NEAR 90
+static int regionWanted(float x, float y, int *orx, int *ory) {
+    if (y >= CAVE0) y -= CAVE0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        int sx = (int)x + i * REGION_NEAR, sy = (int)y + j * REGION_NEAR;
+        if (sx < 0 || sy < 0 || sx >= WW || sy >= SURF) continue;
+        int rx = sx / RS, ry = sy / RS;
+        if (!S.regionGen[ry][rx]) { *orx = rx; *ory = ry; return 1; }
+    }
+    return 0;
+}
+static void ensureRegions(void) {
+    if (netMode == NM_CLIENT) return;
+    int rx, ry, done = 0;
+    if (!(netMode != NM_NONE && netHostDedicatedFlag()) && regionWanted(S.px, S.py, &rx, &ry)) { genRegion(rx, ry); netRegionGenerated(rx, ry); done = 1; }
+    if (!done && netMode != NM_NONE) for (int p = 0; p < MAXP && !done; p++) if (p != myId && NP[p].active && regionWanted(NP[p].x, NP[p].y, &rx, &ry)) { genRegion(rx, ry); netRegionGenerated(rx, ry); done = 1; }
+}
 static void simulateWorld(float dt) {
-    /* growth tick every second over whole map */
-    S.growT += dt;
-    while (S.growT >= 1) {
-        S.growT -= 1;
+    ensureRegions();
+    /* growth: every tile of every generated region ticks once per second, spread over the frames */
+    static int growRow = 0;
+    float gdt = dt > 0.25f ? 0.25f : dt;
+    int rows = (int)(gdt * WH + 0.999f);
+    {
         int rainBoost = S.rain ? 2 : 1; float sg = seasonGrow();
-        ghSwap();
-        for (int y = 0; y < WH; y++) for (int x = 0; x < WW; x++) {
+        for (int ry = 0; ry < rows; ry++, growRow++) {
+          if (growRow >= WH) growRow = 0;
+          if (growRow == 0) ghSwap();
+          int y = growRow, rgy = (y % SURF) / RS;
+          for (int rgx = 0; rgx < NREG; rgx++) {
+          if (!S.regionGen[rgy][rgx]) continue;
+          for (int x = rgx * RS; x < rgx * RS + RS; x++) {
             int o = S.obj[y][x];
             if (o == O_NONE) continue;
             if (o == O_GREENHOUSE) ghNote(x, y);
@@ -532,6 +557,8 @@ static void simulateWorld(float dt) {
                     S.obj[y][x] = saplingTree(S.ground[y][x]);
                 }
             }
+          }
+          }
         }
     }
     /* weather (host/singleplayer only) */

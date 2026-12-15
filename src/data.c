@@ -669,13 +669,15 @@ enum { SR_CABIN, SR_RUINS, SR_TEMPLE, SR_SWAMPHUT, SR_MINE, SR_CAMP, SR_VILLAGE,
 static const char *SRNAME[NSTRUCT_T] = {"Opuszczona chata", "Ruiny", "Świątynia", "Chatka wiedźmy", "Stara kopalnia", "Obóz", "Wioska", "Wyspa skarbów", "Skarb w jaskini", "Gniazdo pająków", "Loch", "Statek piratów", "Wrak"};
 
 /* ---------------- state ---------------- */
-#define WW 400
-#define WH 800          /* rows 0..399 surface, 400..799 caves */
-#define SURF 400
-#define CAVE0 400
+#define WW 2000         /* 5.8: 25x bigger - 5x5 regions of 400x400, generated when you get close */
+#define WH 4000         /* rows 0..1999 surface, 2000..3999 caves */
+#define SURF 2000
+#define CAVE0 2000
+#define RS 400          /* region size */
+#define NREG 5          /* regions per side */
 #define MAXMOB 220
-#define MAXCHEST 160
-#define MAXSTRUCT 96
+#define MAXCHEST 4000
+#define MAXSTRUCT 2600
 #define MAXSTRUCT_OLD 64   /* 5.0 - 5.2 saves */
 typedef struct { uint8_t item, cnt; uint16_t dur; uint8_t ench, lvl; } Slot;
 typedef struct { uint8_t type, face, tame, seed; float x, y, vx, vy, hp, cd, wt, wx, wy, hurt, stuck, scared, hx, hy, anim, atk; float burn, slow, t1, t2; uint8_t flags, home, pad1, pad2; } Mob;
@@ -723,5 +725,9 @@ typedef struct {
     float mana; int manaCrystals;
     struct { int16_t x, y; char t[28]; } signs[48];
     int reserved3[32];
+    /* 5.8 */
+    uint32_t worldSeed; uint8_t regionGen[NREG][NREG]; uint8_t padR[3];
+    int legacyCenter, reserved4[31];   /* legacyCenter: an old 400x400 world sits in region (2,2) */
 } State;
+#include "state_v7.h"
 static State S;

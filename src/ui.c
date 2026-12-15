@@ -713,8 +713,12 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
         drawFlyers(dt);
         break;
     case MODE_MAP:
+        if (in->wheel) { mapZoom -= in->wheel; if (mapZoom < 0) mapZoom = 0; if (mapZoom > 2) mapZoom = 2; }
+        if (in->lmb && mapDragging) { mapPanX -= (in->mx - mapLastMX) * mapScale(); mapPanY -= (in->my - mapLastMY) * mapScale(); }
+        mapDragging = in->lmb; mapLastMX = in->mx; mapLastMY = in->my;
+        if (in->pressed[' ']) mapPanX = mapPanY = 0;
         drawWorld(); applyLighting(); drawBigMap();
-        if (in->pressed['M'] || in->pressed[K_ESC]) mode = MODE_PLAY;
+        if (in->pressed['M'] || in->pressed[K_ESC]) { mode = MODE_PLAY; mapPanX = mapPanY = 0; }
         break;
     case MODE_PAUSE:
         drawWorld(); applyLighting();

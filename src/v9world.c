@@ -14,7 +14,7 @@ static void growFruit(int x, int y, int inc, float sg) {
 }
 
 static void genFruitTrees(uint32_t seed) {
-    for (int y = 3; y < SURF - 3; y++) for (int x = 3; x < WW - 3; x++) {
+    for (int y = (RY0 > 3 ? RY0 : 3); y < (RY1 < SURF - 3 ? RY1 : SURF - 3); y++) for (int x = (RX0 > 3 ? RX0 : 3); x < (RX1 < WW - 3 ? RX1 : WW - 3); x++) {
         if (S.obj[y][x] != O_NONE) continue;
         int g = S.ground[y][x]; uint32_t h = hash2(x, y, seed + 1201) & 0xffff;
         if ((g == G_GRASS || g == G_FOREST) && h < 200) S.obj[y][x] = O_APPLETREE;
@@ -118,7 +118,7 @@ static int dungeonAt(int x, int y) {
 static void genDungeons(uint32_t seed, int want) {
     int W = DGN * DRS + 1, made = 0;
     for (int t = 0; t < 6000 && made < want; t++) {
-        int ox = 10 + (int)(hash2(t, 61, seed) % (WW - W - 20)), oy = CAVE0 + 10 + (int)(hash2(t, 62, seed) % (SURF - W - 20));
+        int ox = RX0 + 10 + (int)(hash2(t, 61, seed) % (RS - W - 20)), oy = CAVE0 + RY0 + 10 + (int)(hash2(t, 62, seed) % (RS - W - 20));
         int ok = 1;
         for (int k = 0; k < S.nst && ok; k++) if (S.st[k].y >= CAVE0 && abs(S.st[k].x - (ox + W / 2)) < W + 12 && abs(S.st[k].y - (oy + W / 2)) < W + 12) ok = 0;
         for (int j = -2; j < W + 2 && ok; j += 3) for (int i = -2; i < W + 2 && ok; i += 3) { int o = S.obj[oy + j][ox + i]; if (o == O_CAVEUP || S.ground[oy + j][ox + i] == G_LAVA) ok = 0; }
@@ -142,13 +142,13 @@ static void buildShip(int cx, int cy) {
 static void genSea(uint32_t seed) {
     int ships = 0, wrecks = 0, grottos = 0;
     for (int t = 0; t < 40000 && ships < 3; t++) {
-        int x = 14 + (int)(hash2(t, 71, seed) % (WW - 28)), y = 10 + (int)(hash2(t, 72, seed) % (SURF - 20));
+        int x = RX0 + 14 + (int)(hash2(t, 71, seed) % (RS - 28)), y = RY0 + 10 + (int)(hash2(t, 72, seed) % (RS - 20));
         int ok = 1; for (int j = -6; j <= 6 && ok; j++) for (int i = -12; i <= 12 && ok; i++) if (!inW(x + i, y + j) || S.ground[y + j][x + i] != G_DEEP) ok = 0;
         for (int k = 0; k < S.nst && ok; k++) if (S.st[k].y < SURF && abs(S.st[k].x - x) + abs(S.st[k].y - y) < 60) ok = 0;
         if (ok) { buildShip(x, y); ships++; }
     }
     for (int t = 0; t < 40000 && wrecks < 5; t++) {
-        int x = 6 + (int)(hash2(t, 73, seed) % (WW - 12)), y = 6 + (int)(hash2(t, 74, seed) % (SURF - 12));
+        int x = RX0 + 6 + (int)(hash2(t, 73, seed) % (RS - 12)), y = RY0 + 6 + (int)(hash2(t, 74, seed) % (RS - 12));
         int ok = 1, land = 0; for (int j = -3; j <= 3 && ok; j++) for (int i = -4; i <= 4 && ok; i++) { int g = S.ground[y + j][x + i]; if (g != G_WATER && g != G_DEEP) { if (abs(i) > 2 || abs(j) > 2) land++; else ok = 0; } }
         if (!ok || S.ground[y][x] != G_WATER) continue;
         for (int k = 0; k < S.nst && ok; k++) if (S.st[k].y < SURF && abs(S.st[k].x - x) + abs(S.st[k].y - y) < 40) ok = 0;
@@ -159,6 +159,7 @@ static void genSea(uint32_t seed) {
     /* sea caves: an entrance on some islands, tunnelled to the nearest cave entrance */
     for (int k = 0; k < S.nst && grottos < 3; k++) {
         if (S.st[k].type != SR_ISLAND) continue;
+        if (S.st[k].x < RX0 || S.st[k].x >= RX1 || S.st[k].y < RY0 || S.st[k].y >= RY1) continue;
         int x = S.st[k].x + 2, y = S.st[k].y + 1;
         if (!inW(x, y) || !walkGround(S.ground[y][x])) continue;
         S.obj[y][x] = O_CAVEDOWN; S.obj[y + 1][x] = O_NONE; if (!walkGround(S.ground[y + 1][x])) S.ground[y + 1][x] = G_SAND;
@@ -167,7 +168,7 @@ static void genSea(uint32_t seed) {
         S.obj[wy][x] = O_CAVEUP;
         placeChest(x + 2, wy - 1, SR_ISLAND);
         int bx = -1, by = -1; float bd = 1e9f;
-        for (int yy = 0; yy < SURF; yy++) for (int xx = 0; xx < WW; xx++) if (S.obj[yy + CAVE0][xx] == O_CAVEUP && (xx != x || yy != y)) { float d = hypotf(xx - x, yy - y); if (d < bd) { bd = d; bx = xx; by = yy; } }
+        for (int yy = RY0; yy < RY1; yy++) for (int xx = RX0; xx < RX1; xx++) if (S.obj[yy + CAVE0][xx] == O_CAVEUP && (xx != x || yy != y)) { float d = hypotf(xx - x, yy - y); if (d < bd) { bd = d; bx = xx; by = yy; } }
         if (bx >= 0) caveTunnel(x, wy + 1, bx, by + CAVE0 + 1, seed + k);
         grottos++;
     }

@@ -32,11 +32,14 @@ static int addStruct(int x, int y, int type) {
 
 /* ---------------- caves ---------------- */
 static uint8_t caveA[SURF][WW], caveT[SURF][WW];
+#define CPAD 8   /* the cave automaton runs on the region plus a margin, so caves line up with the next region */
+static int CX0, CY0, CX1, CY1;   /* automaton window */
 static int entX[24], entY[24], nEnt;
 static void carveC(int x, int y, int r) {
     for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i++) {
         int xx = x + i, yy = y + j;
         if (xx < 3 || yy < 3 || xx >= WW - 3 || yy >= SURF - 3) continue;
+        if (xx < RX0 || yy < RY0 || xx >= RX1 || yy >= RY1) continue;
         if (i * i + j * j <= r * r + 1) { caveA[yy][xx] = 0; caveT[yy][xx] = 1; }
     }
 }
@@ -65,28 +68,32 @@ static void placeEntrance(int x, int y) {
 }
 static void genCaves(uint32_t seed) {
     /* 1. noise + cellular automaton (1 = rock) */
-    for (int y = 0; y < SURF; y++) for (int x = 0; x < WW; x++) {
+    CX0 = RX0 - CPAD < 0 ? 0 : RX0 - CPAD; CY0 = RY0 - CPAD < 0 ? 0 : RY0 - CPAD;
+    CX1 = RX1 + CPAD > WW ? WW : RX1 + CPAD; CY1 = RY1 + CPAD > SURF ? SURF : RY1 + CPAD;
+    for (int y = CY0; y < CY1; y++) for (int x = CX0; x < CX1; x++) {
         caveT[y][x] = 0;
         if (x < 3 || y < 3 || x >= WW - 3 || y >= SURF - 3) { caveA[y][x] = 1; continue; }
-        float n = fbm(x / 26.f, y / 26.f, seed + 701);
-        float r = (hash2(x, y, seed + 702) & 0xffff) / 65535.f;
+        float n = fbm(x / 26.f, y / 26.f, S.worldSeed + 701);
+        float r = (hash2(x, y, S.worldSeed + 702) & 0xffff) / 65535.f;
         caveA[y][x] = r < 0.36f + (n - 0.5f) * 0.9f ? 0 : 1;
     }
     for (int it = 0; it < 5; it++) {
         static uint8_t B[SURF][WW];
-        for (int y = 0; y < SURF; y++) for (int x = 0; x < WW; x++) {
+        for (int y = CY0; y < CY1; y++) for (int x = CX0; x < CX1; x++) {
             if (x < 3 || y < 3 || x >= WW - 3 || y >= SURF - 3) { B[y][x] = 1; continue; }
+            if (x <= CX0 || y <= CY0 || x >= CX1 - 1 || y >= CY1 - 1) { B[y][x] = caveA[y][x]; continue; }
             int n = 0; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (i || j) n += caveA[y + j][x + i];
             B[y][x] = n >= 5 ? 1 : n <= 3 ? 0 : caveA[y][x];
         }
-        memcpy(caveA, B, sizeof caveA);
+        for (int y = CY0; y < CY1; y++) memcpy(&caveA[y][CX0], &B[y][CX0], CX1 - CX0);
     }
     /* 2. entrances on the surface, the first one close to spawn */
     nEnt = 0;
+    int hasSpawn = S.spawnX >= RX0 && S.spawnX < RX1 && S.spawnY >= RY0 && S.spawnY < RY1;
     for (int tries = 0; tries < 30000 && nEnt < 16; tries++) {
         int x, y;
-        if (nEnt == 0) { float a = (hash2(tries, 1, seed + 800) & 0xffff) / 65535.f * 6.283f, d = 26 + (hash2(tries, 2, seed + 800) % 18); x = (int)(S.spawnX + cosf(a) * d); y = (int)(S.spawnY + sinf(a) * d); }
-        else { x = 15 + (int)(hash2(tries, 3, seed + 801) % (WW - 30)); y = 15 + (int)(hash2(tries, 4, seed + 801) % (SURF - 30)); }
+        if (nEnt == 0 && hasSpawn && tries < 15000) { float a = (hash2(tries, 1, seed + 800) & 0xffff) / 65535.f * 6.283f, d = 26 + (hash2(tries, 2, seed + 800) % 18); x = (int)(S.spawnX + cosf(a) * d); y = (int)(S.spawnY + sinf(a) * d); }
+        else { x = RX0 + 15 + (int)(hash2(tries, 3, seed + 801) % (RS - 30)); y = RY0 + 15 + (int)(hash2(tries, 4, seed + 801) % (RS - 30)); }
         if (!inW(x, y) || y < 6 || y > SURF - 8 || x < 6 || x > WW - 7) continue;
         int g = S.ground[y][x];
         if (!(g == G_STONE || g == G_GRASS || g == G_FOREST || g == G_SNOW || g == G_SAVANNA || g == G_DESERT || g == G_JUNGLE || g == G_SWAMP)) continue;
@@ -107,17 +114,17 @@ static void genCaves(uint32_t seed) {
     }
     for (int k = 0; k < 10; k++) {
         int a = (int)(hash2(k, 9, seed) % (nEnt ? nEnt : 1));
-        int tx = 20 + (int)(hash2(k, 10, seed) % (WW - 40)), ty = 20 + (int)(hash2(k, 11, seed) % (SURF - 40));
+        int tx = RX0 + 20 + (int)(hash2(k, 10, seed) % (RS - 40)), ty = RY0 + 20 + (int)(hash2(k, 11, seed) % (RS - 40));
         if (nEnt) tunnel(entX[a], entY[a], tx, ty, seed + 50 + k);
     }
     /* 4. write into the world */
-    for (int y = 0; y < SURF; y++) for (int x = 0; x < WW; x++) {
+    for (int y = RY0; y < RY1; y++) for (int x = RX0; x < RX1; x++) {
         int wy = y + CAVE0;
         S.ground[wy][x] = G_CAVE; S.ohp[wy][x] = 0;
         S.obj[wy][x] = caveA[y][x] ? O_CAVEROCK : O_NONE;
     }
     /* lava lakes, moss, pools (not on tunnels, not near entrances) */
-    for (int y = 4; y < SURF - 4; y++) for (int x = 4; x < WW - 4; x++) {
+    for (int y = (RY0 > 4 ? RY0 : 4); y < (RY1 < SURF - 4 ? RY1 : SURF - 4); y++) for (int x = (RX0 > 4 ? RX0 : 4); x < (RX1 < WW - 4 ? RX1 : WW - 4); x++) {
         if (caveA[y][x]) continue;
         int wy = y + CAVE0; float ed = entDist(x, y);
         float lv = fbm(x / 17.f, y / 17.f, seed + 903), ms = fbm(x / 20.f, y / 20.f, seed + 904), wp = fbm(x / 12.f, y / 12.f, seed + 905);
@@ -126,7 +133,7 @@ static void genCaves(uint32_t seed) {
         else if (ms > 0.58f) S.ground[wy][x] = G_CAVEMOSS;
     }
     /* ores in rock + decorations on floors */
-    for (int y = 4; y < SURF - 4; y++) for (int x = 4; x < WW - 4; x++) {
+    for (int y = (RY0 > 4 ? RY0 : 4); y < (RY1 < SURF - 4 ? RY1 : SURF - 4); y++) for (int x = (RX0 > 4 ? RX0 : 4); x < (RX1 < WW - 4 ? RX1 : WW - 4); x++) {
         int wy = y + CAVE0; float r = (hash2(x, y, seed + 910) & 0xffff) / 65535.f;
         float ed = entDist(x, y);
         if (caveA[y][x]) {
@@ -161,7 +168,7 @@ static void genCaves(uint32_t seed) {
     /* treasure rooms and spider nests (far from entrances) */
     int rooms = 0, nests = 0;
     for (int tries = 0; tries < 20000 && (rooms < 8 || nests < 2); tries++) {
-        int x = 20 + (int)(hash2(tries, 21, seed) % (WW - 40)), y = 20 + (int)(hash2(tries, 22, seed) % (SURF - 40));
+        int x = RX0 + 20 + (int)(hash2(tries, 21, seed) % (RS - 40)), y = RY0 + 20 + (int)(hash2(tries, 22, seed) % (RS - 40));
         if (caveA[y][x] || entDist(x, y) < 35) continue;
         int wy = y + CAVE0;
         int ok = 1; for (int k = 0; k < S.nst; k++) if (S.st[k].y >= CAVE0 && abs(S.st[k].x - x) + abs(S.st[k].y - wy) < 50) ok = 0;
@@ -225,7 +232,7 @@ static void buildVillage(int x0, int y0) {
 static int genVillages(uint32_t seed, int want) {
     int made = 0;
     for (int tries = 0; tries < 20000 && made < want; tries++) {
-        int x = 10 + (int)(hash2(tries, 31, seed + 950) % (WW - 50)), y = 10 + (int)(hash2(tries, 32, seed + 950) % (SURF - 50));
+        int x = RX0 + 10 + (int)(hash2(tries, 31, seed + 950) % (RS - 50)), y = RY0 + 10 + (int)(hash2(tries, 32, seed + 950) % (RS - 50));
         int g = S.ground[y + 12][x + 15];
         if (!(g == G_GRASS || g == G_SAVANNA || g == G_FOREST || g == G_SNOW)) continue;
         if (hypotf(x + 15 - S.spawnX, y + 12 - S.spawnY) < 45) continue;
@@ -244,7 +251,7 @@ static int genVillages(uint32_t seed, int want) {
 static int genIslands(uint32_t seed, int want) {
     int made = 0;
     for (int tries = 0; tries < 40000 && made < want; tries++) {
-        int x = 12 + (int)(hash2(tries, 41, seed + 960) % (WW - 24)), y = 12 + (int)(hash2(tries, 42, seed + 960) % (SURF - 24));
+        int x = RX0 + 12 + (int)(hash2(tries, 41, seed + 960) % (RS - 24)), y = RY0 + 12 + (int)(hash2(tries, 42, seed + 960) % (RS - 24));
         int ok = 1;
         for (int j = -9; j <= 9 && ok; j++) for (int i = -9; i <= 9 && ok; i++) if (!inW(x + i, y + j) || S.ground[y + j][x + i] != G_DEEP) ok = 0;
         for (int k = 0; k < S.nst && ok; k++) if (S.st[k].type == SR_ISLAND && abs(S.st[k].x - x) + abs(S.st[k].y - y) < 70) ok = 0;
@@ -271,11 +278,13 @@ static int genIslands(uint32_t seed, int want) {
 }
 
 #include "v9world.c"
-static void genExtras(uint32_t seed) {
-    genCaves(seed);
-    genVillages(seed, 4);
-    genIslands(seed, 6);
-    genV9(seed);
+/* everything after the terrain for the region at RX0,RY0; each region gets its own random stream */
+static void genExtrasRegion(uint32_t seed) {
+    uint32_t rs = seed ^ (uint32_t)(RX0 * 2654435761u + RY0 * 40503u);
+    genCaves(rs);
+    genVillages(rs, 4);
+    genIslands(rs, 6);
+    genV9(rs);
 }
 
 /* ---------------- save migration from v5 (game version 4.x) ---------------- */
@@ -294,36 +303,33 @@ typedef struct {
 } StateV5;
 static Slot slotV5(SlotV5 s) { Slot o; memset(&o, 0, sizeof o); o.item = s.item < I_COUNT ? s.item : 0; o.cnt = s.cnt; o.dur = s.dur; return o; }
 static void gainXPQuiet(int n);
-static void convertV5(StateV5 *o, int v4) {
-    memset(&S, 0, sizeof S);
-    S.magic = MAGIC;
-    for (int y = 0; y < 400; y++) { memcpy(S.ground[y], o->ground[y], WW); memcpy(S.obj[y], o->obj[y], WW); memcpy(S.ohp[y], o->ohp[y], WW * 2); }
-    S.px = o->px; S.py = o->py; S.hp = o->hp; S.hunger = o->hunger; S.thirst = o->thirst; S.temp = o->temp; S.toilet = o->toilet; S.time = o->time;
-    S.face = o->face; S.day = o->day; S.sel = o->sel; S.diff = o->diff; S.rain = o->rain; S.storm = o->storm;
-    int q = o->quest; S.quest = q <= 16 ? q : q <= 19 ? q + 1 : 21;
-    for (int i = 0; i < 36; i++) S.inv[i] = slotV5(o->inv[i]);
-    S.armor = slotV5(o->armor); S.acc = slotV5(o->acc);
+static void convertV5(StateV5 *o, int v4, StateV7 *T) {
+    memset(T, 0, sizeof *T);
+    T->magic = MAGIC;
+    for (int y = 0; y < 400; y++) { memcpy(T->ground[y], o->ground[y], 400); memcpy(T->obj[y], o->obj[y], 400); memcpy(T->ohp[y], o->ohp[y], 800); }
+    T->px = o->px; T->py = o->py; T->hp = o->hp; T->hunger = o->hunger; T->thirst = o->thirst; T->temp = o->temp; T->toilet = o->toilet; T->time = o->time;
+    T->face = o->face; T->day = o->day; T->sel = o->sel; T->diff = o->diff; T->rain = o->rain; T->storm = o->storm;
+    int q = o->quest; T->quest = q <= 16 ? q : q <= 19 ? q + 1 : 21;
+    for (int i = 0; i < 36; i++) T->inv[i] = slotV5(o->inv[i]);
+    T->armor = slotV5(o->armor); T->acc = slotV5(o->acc);
     for (int i = 0; i < 180; i++) {
         MobV5 *m = &o->mob[i]; if (!m->type || m->type >= M_TRADER) continue;
         if (MI[m->type].kind != K_ALLY && !(MI[m->type].kind == K_PASSIVE && m->tame)) continue;
-        Mob *n = &S.mob[i]; n->type = m->type; n->face = m->face; n->tame = m->tame; n->seed = m->seed; n->x = m->x; n->y = m->y; n->hp = m->hp; n->hx = m->hx; n->hy = m->hy;
+        Mob *n = &T->mob[i]; n->type = m->type; n->face = m->face; n->tame = m->tame; n->seed = m->seed; n->x = m->x; n->y = m->y; n->hp = m->hp; n->hx = m->hx; n->hy = m->hy;
     }
-    for (int c = 0; c < 128; c++) { ChestV5 *k = &o->chest[c]; S.chest[c].x = k->x; S.chest[c].y = k->y; S.chest[c].used = k->used; S.chest[c].looted = k->looted; for (int i = 0; i < 18; i++) S.chest[c].s[i] = slotV5(k->s[i]); }
-    S.nst = o->nst > 48 ? 48 : o->nst;
-    for (int k = 0; k < S.nst; k++) { S.st[k].x = o->st[k].x; S.st[k].y = o->st[k].y; S.st[k].type = o->st[k].type; S.st[k].found = o->st[k].found; }
-    S.rng = o->rng ? o->rng : 0x1234567; S.spawnT = o->spawnT; S.animalT = o->animalT; S.growT = o->growT; S.weatherT = o->weatherT; S.traderT = o->traderT;
-    for (int e = 0; e < 7; e++) S.eff[e] = o->eff[e];
-    for (int k = 0; k < 16; k++) S.stat[k] = o->stat[k];
-    memcpy(S.crafted, o->crafted, 124);
-    if (v4) { S.spawnX = S.px; S.spawnY = S.py; }
+    for (int c = 0; c < 128; c++) { ChestV5 *k = &o->chest[c]; T->chest[c].x = k->x; T->chest[c].y = k->y; T->chest[c].used = k->used; T->chest[c].looted = k->looted; for (int i = 0; i < 18; i++) T->chest[c].s[i] = slotV5(k->s[i]); }
+    T->nst = o->nst > 48 ? 48 : o->nst;
+    for (int k = 0; k < T->nst; k++) { T->st[k].x = o->st[k].x; T->st[k].y = o->st[k].y; T->st[k].type = o->st[k].type; T->st[k].found = o->st[k].found; }
+    T->rng = o->rng ? o->rng : 0x1234567; T->spawnT = o->spawnT; T->animalT = o->animalT; T->growT = o->growT; T->weatherT = o->weatherT; T->traderT = o->traderT;
+    for (int e = 0; e < 7; e++) T->eff[e] = o->eff[e];
+    for (int k = 0; k < 16; k++) T->stat[k] = o->stat[k];
+    memcpy(T->crafted, o->crafted, 124);
+    if (v4) { T->spawnX = T->px; T->spawnY = T->py; }
     else {
-        S.spawnX = o->spawnX; S.spawnY = o->spawnY; S.bedX = o->bedX; S.bedY = o->bedY; S.hasBed = o->hasBed;
-        for (int y = 0; y < 400; y++) memcpy(S.explored[y], o->explored[y], 50);
-        for (int g = 0; g < 16; g++) { GraveV5 *G = &o->graves[g]; S.graves[g].x = G->x; S.graves[g].y = G->y; S.graves[g].used = G->used; memcpy(S.graves[g].owner, G->owner, 16); for (int i = 0; i < 40; i++) S.graves[g].s[i] = slotV5(G->s[i]); }
+        T->spawnX = o->spawnX; T->spawnY = o->spawnY; T->bedX = o->bedX; T->bedY = o->bedY; T->hasBed = o->hasBed;
+        for (int y = 0; y < 400; y++) memcpy(T->explored[y], o->explored[y], 50);
+        for (int g = 0; g < 16; g++) { GraveV5 *G = &o->graves[g]; T->graves[g].x = G->x; T->graves[g].y = G->y; T->graves[g].used = G->used; memcpy(T->graves[g].owner, G->owner, 16); for (int i = 0; i < 40; i++) T->graves[g].s[i] = slotV5(G->s[i]); }
     }
-    S.level = 1;
-    uint32_t seed = S.rng ^ 0xA5A5F00Du;
-    genExtras(seed);
-    placeMap();
-    gainXPQuiet(S.stat[ST_KILLS] * 3 + S.day * 15 + S.stat[ST_STRUCTS] * 10 + S.stat[ST_BOSS] * 200);
+    T->level = 1; T->stoneThinned = 0;
+    T->v9done = 0; T->reserved[0] = 0x4D355635;   /* marker: needs caves, villages and islands after conversion */
 }

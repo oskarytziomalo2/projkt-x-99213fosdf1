@@ -158,16 +158,35 @@ static int freeTileNear(int x, int y, int *ox, int *oy) {
     return 0;
 }
 
-static void genExtras(uint32_t seed);
-static void genWorld(uint32_t seed) {
-    memset(S.chest, 0, sizeof S.chest); S.nst = 0;
-    for (int y = 0; y < SURF; y++) for (int x = 0; x < WW; x++) {
-        float dx = (x - WW / 2) / (float)(WW / 2), dy = (y - SURF / 2) / (float)(SURF / 2);
-        float dist = sqrtf(dx * dx + dy * dy);
-        float e = fbm(x / 56.f, y / 56.f, seed) + 0.27f - dist * dist * 0.62f;
+/* 5.8: the world is 5x5 regions of RS x RS tiles. A region is generated the first time a player gets close.
+   Terrain noise uses absolute coordinates, so neighbouring regions join without seams. */
+static int RX0, RY0;   /* origin of the region being generated (surface coordinates) */
+#define RX1 (RX0 + RS)
+#define RY1 (RY0 + RS)
+static float landMask(int x, int y, uint32_t seed) {
+    /* continents and oceans instead of one round island; the outer rim of the world is always sea */
+    float c = fbm(x / 230.f, y / 230.f, seed + 5);
+    float q = (0.72f - c) * 2.4f; if (q < 0.2f) q = 0.2f;
+    float ex = (float)(x < WW - 1 - x ? x : WW - 1 - x), ey = (float)(y < SURF - 1 - y ? y : SURF - 1 - y);
+    float edge = ex < ey ? ex : ey;
+    float dc = hypotf(x - WW / 2, y - SURF / 2);
+    if (dc < 260) q *= dc / 260.f;   /* the start area is always land */
+    if (S.legacyCenter) {   /* an old island world sits in the middle region: keep a ring of sea around it */
+        float ox = x < 2 * RS ? 2 * RS - x : x >= 3 * RS ? x - 3 * RS + 1 : 0, oy = y < 2 * RS ? 2 * RS - y : y >= 3 * RS ? y - 3 * RS + 1 : 0;
+        float od = ox > oy ? ox : oy;
+        if (od < 70) q += (1 - od / 70.f) * (1 - od / 70.f) * 1.6f;
+    }
+    if (edge < 140) q += (1 - edge / 140.f) * (1 - edge / 140.f) * 1.4f;
+    return q;
+}
+static void genExtrasRegion(uint32_t seed);
+static void genTerrain(uint32_t seed) {
+    for (int y = RY0; y < RY1; y++) for (int x = RX0; x < RX1; x++) {
+        float q = landMask(x, y, seed);
+        float e = fbm(x / 56.f, y / 56.f, seed) + 0.27f - q * 0.62f;
         float lake = fbm(x / 14.f, y / 14.f, seed + 99);
         float m = fbm(x / 30.f, y / 30.f, seed + 55);
-        float tn = fbm(x / 95.f, y / 95.f, seed + 11) + (y - SURF / 2) / (float)SURF * 0.22f;
+        float tn = fbm(x / 140.f, y / 140.f, seed + 11) + (y - SURF / 2) / (float)SURF * 0.30f;
         float myc = fbm(x / 34.f, y / 34.f, seed + 333);
         float r = (hash2(x, y, seed + 3) & 0xffff) / 65535.f;
         float r2 = (hash2(x, y, seed + 4) & 0xffff) / 65535.f;
@@ -216,7 +235,7 @@ static void genWorld(uint32_t seed) {
         S.obj[y][x] = o; S.ohp[y][x] = 0;
     }
     /* lilies on swamp water, reeds along swamp shores */
-    for (int y = 1; y < SURF - 1; y++) for (int x = 1; x < WW - 1; x++) {
+    for (int y = (RY0 > 1 ? RY0 : 1); y < (RY1 < SURF - 1 ? RY1 : SURF - 1); y++) for (int x = (RX0 > 1 ? RX0 : 1); x < (RX1 < WW - 1 ? RX1 : WW - 1); x++) {
         int nearSwamp = S.ground[y - 1][x] == G_SWAMP || S.ground[y + 1][x] == G_SWAMP || S.ground[y][x - 1] == G_SWAMP || S.ground[y][x + 1] == G_SWAMP;
         uint32_t h = hash2(x, y, seed + 17) & 0xff;
         if (S.ground[y][x] == G_WATER && nearSwamp && h < 60) S.obj[y][x] = O_LILY;
@@ -224,13 +243,50 @@ static void genWorld(uint32_t seed) {
     }
     /* guarantee diamonds and emeralds in mountains */
     int dcount = 0, ecount = 0;
-    for (int y = 0; y < SURF; y++) for (int x = 0; x < WW; x++) { if (S.obj[y][x] == O_DIAMOND) dcount++; if (S.obj[y][x] == O_EMERALD) ecount++; }
+    for (int y = RY0; y < RY1; y++) for (int x = RX0; x < RX1; x++) { if (S.obj[y][x] == O_DIAMOND) dcount++; if (S.obj[y][x] == O_EMERALD) ecount++; }
     for (int k = 0, tries = 0; (dcount < 14 || ecount < 20) && tries < 80000; tries++) {
-        int x = (int)(hash2(tries, 7, seed) % WW), y = (int)(hash2(tries, 9, seed) % SURF);
+        int x = RX0 + (int)(hash2(tries, 7, seed + RX0 * 3 + RY0) % RS), y = RY0 + (int)(hash2(tries, 9, seed + RX0 * 3 + RY0) % RS);
         if (S.ground[y][x] == G_STONE && S.obj[y][x] == O_ROCK) { if (dcount < 14) { S.obj[y][x] = O_DIAMOND; dcount++; } else { S.obj[y][x] = O_EMERALD; ecount++; } k++; }
     }
-    /* spawn point */
-    int bx = WW / 2, by = SURF / 2;
+}
+static void genStructs(uint32_t seed) {
+    /* structures */
+    uint32_t rs = seed + 50 + (uint32_t)(RX0 * 7 + RY0 * 13);
+    int bx = (int)S.spawnX, by = (int)S.spawnY;
+    for (int tries = 0, made = 0; tries < 6000 && made < 40; tries++) {
+        int x = RX0 + 10 + (int)(hash2(tries, 1, rs) % (RS - 20)), y = RY0 + 10 + (int)(hash2(tries, 2, rs) % (RS - 30));
+        int g = S.ground[y][x];
+        if (!walkGround(g) || g == G_SAND) continue;
+        if (abs(x - bx) + abs(y - by) < 30) continue;
+        int ok = 1;
+        for (int k = 0; k < S.nst && ok; k++) if (abs(S.st[k].x - x) + abs(S.st[k].y - y) < 34) ok = 0;
+        for (int j = -2; j <= 11 && ok; j++) for (int i = -2; i <= 11 && ok; i++) if (!inW(x + i, y + j) || !walkGround(S.ground[y + j][x + i])) ok = 0;
+        if (!ok) continue;
+        int t = structTypeAt(g, (hash2(tries, 3, rs) & 0xffff) / 65535.f);
+        if (t < 0) continue;
+        buildStruct(t, x, y);
+        memset(&S.st[S.nst], 0, sizeof(Struct)); S.st[S.nst].x = x + 3; S.st[S.nst].y = y + 3; S.st[S.nst].type = t; S.st[S.nst].found = 0; S.nst++; made++;
+        if (S.nst >= MAXSTRUCT - 60) break;
+    }
+}
+static void genRegion(int rx, int ry) {
+    if (rx < 0 || ry < 0 || rx >= NREG || ry >= NREG || S.regionGen[ry][rx]) return;
+    RX0 = rx * RS; RY0 = ry * RS;
+    uint32_t seed = S.worldSeed;
+    genTerrain(seed);
+    genStructs(seed);
+    genExtrasRegion(seed);
+    S.regionGen[ry][rx] = 1;
+}
+static void genWorld(uint32_t seed) {
+    memset(S.chest, 0, sizeof S.chest); S.nst = 0;
+    memset(S.ground, 0, sizeof S.ground); memset(S.obj, 0, sizeof S.obj); memset(S.ohp, 0, sizeof S.ohp);
+    memset(S.regionGen, 0, sizeof S.regionGen);
+    S.worldSeed = seed ? seed : 1;
+    RX0 = 2 * RS; RY0 = 2 * RS;
+    genTerrain(S.worldSeed);
+    /* spawn point - near the middle of the world */
+    int bx = WW / 2, by = SURF / 2;   /* the middle of region (2,2) */
     for (int rad = 0; rad < 150; rad++) {
         int found = 0;
         for (int j = -rad; j <= rad && !found; j++) for (int i = -rad; i <= rad && !found; i++) {
@@ -239,21 +295,8 @@ static void genWorld(uint32_t seed) {
         }
         if (found) break;
     }
-    /* structures */
-    for (int tries = 0; tries < 6000 && S.nst < 40; tries++) {
-        int x = 10 + (int)(hash2(tries, 1, seed + 50) % (WW - 20)), y = 10 + (int)(hash2(tries, 2, seed + 50) % (SURF - 30));
-        int g = S.ground[y][x];
-        if (!walkGround(g) || g == G_SAND) continue;
-        if (abs(x - bx) + abs(y - by) < 30) continue;
-        int ok = 1;
-        for (int k = 0; k < S.nst && ok; k++) if (abs(S.st[k].x - x) + abs(S.st[k].y - y) < 34) ok = 0;
-        for (int j = -2; j <= 11 && ok; j++) for (int i = -2; i <= 11 && ok; i++) if (!inW(x + i, y + j) || !walkGround(S.ground[y + j][x + i])) ok = 0;
-        if (!ok) continue;
-        int t = structTypeAt(g, (hash2(tries, 3, seed) & 0xffff) / 65535.f);
-        if (t < 0) continue;
-        buildStruct(t, x, y);
-        memset(&S.st[S.nst], 0, sizeof(Struct)); S.st[S.nst].x = x + 3; S.st[S.nst].y = y + 3; S.st[S.nst].type = t; S.st[S.nst].found = 0; S.nst++;
-    }
+    S.spawnX = bx + 0.5f; S.spawnY = by + 0.5f;
+    genStructs(S.worldSeed);
     for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) if (inW(bx + i, by + j)) {
         if (!walkGround(S.ground[by + j][bx + i])) S.ground[by + j][bx + i] = G_GRASS;
         S.obj[by + j][bx + i] = O_NONE;
@@ -265,7 +308,8 @@ static void genWorld(uint32_t seed) {
     S.px = bx + 0.5f; S.py = by + 0.5f;
     S.spawnX = S.px; S.spawnY = S.py;
     memset(S.explored, 0, sizeof S.explored); memset(S.graves, 0, sizeof S.graves); S.hasBed = 0;
-    genExtras(seed);
+    genExtrasRegion(S.worldSeed);
+    S.regionGen[2][2] = 1;
     placeMap();
 }
 
@@ -386,81 +430,188 @@ static void chestBreak(int x, int y) {
 #include "v6world.c"
 
 /* ---------------- save/load ---------------- */
+/* 5.8 file: MAGIC8, version, sizes of the two small parts, the small parts, then the big tile arrays RLE-packed.
+   Regions nobody has visited are all zeros, so they take almost no space. */
+#define SAVE8_VER 1
+#define SEGA_OFF offsetof(State, px)
+#define SEGA_END offsetof(State, explored)
+#define SEGB_OFF offsetof(State, graves)
+static int rlePack(const uint8_t *src, size_t n, FILE *f) {
+    uint8_t buf[8192]; int o = 0; uint32_t raw = (uint32_t)n; long lenPos = ftell(f); uint32_t enc = 0;
+    if (fwrite(&raw, 4, 1, f) != 1 || fwrite(&enc, 4, 1, f) != 1) return 0;
+    for (size_t i = 0; i < n;) {
+        size_t j = i; while (j < n && j - i < 255 && src[j] == src[i]) j++;
+        buf[o++] = (uint8_t)(j - i); buf[o++] = src[i]; i = j;
+        if (o >= (int)sizeof buf - 2) { if (fwrite(buf, 1, o, f) != (size_t)o) return 0; enc += o; o = 0; }
+    }
+    if (o && fwrite(buf, 1, o, f) != (size_t)o) return 0;
+    enc += o; long end = ftell(f);
+    fseek(f, lenPos + 4, SEEK_SET); fwrite(&enc, 4, 1, f); fseek(f, end, SEEK_SET);
+    return 1;
+}
+static int rleUnpack(FILE *f, uint8_t *dst, size_t n) {
+    uint32_t raw, enc; if (fread(&raw, 4, 1, f) != 1 || fread(&enc, 4, 1, f) != 1) return 0;
+    uint8_t *b = malloc(enc ? enc : 1); if (!b) return 0;
+    if (fread(b, 1, enc, f) != enc) { free(b); return 0; }
+    size_t o = 0;
+    for (uint32_t i = 0; i + 1 < enc && o < n; i += 2) { int c = b[i]; if (o + c > n) c = (int)(n - o); memset(dst + o, b[i + 1], c); o += c; }
+    free(b);
+    return raw == n;
+}
+static int writeState8(FILE *f) {
+    uint32_t hdr[4] = {MAGIC8, SAVE8_VER, (uint32_t)(SEGA_END - SEGA_OFF), (uint32_t)(sizeof(State) - SEGB_OFF)};
+    if (fwrite(hdr, sizeof hdr, 1, f) != 1) return 0;
+    if (fwrite((uint8_t *)&S + SEGA_OFF, 1, hdr[2], f) != hdr[2]) return 0;
+    if (fwrite((uint8_t *)&S + SEGB_OFF, 1, hdr[3], f) != hdr[3]) return 0;
+    return rlePack(&S.ground[0][0], sizeof S.ground, f) && rlePack(&S.obj[0][0], sizeof S.obj, f) &&
+           rlePack((uint8_t *)&S.ohp[0][0], sizeof S.ohp, f) && rlePack(&S.explored[0][0], sizeof S.explored, f);
+}
+static int readState8(FILE *f, State *out, int hdrOnly) {
+    uint32_t hdr[4]; if (fread(hdr, sizeof hdr, 1, f) != 1 || hdr[0] != MAGIC8) return 0;
+    size_t la = SEGA_END - SEGA_OFF, lb = sizeof(State) - SEGB_OFF;
+    if (!hdrOnly) memset(out, 0, sizeof(State)); else { memset((uint8_t *)out + SEGA_OFF, 0, la); memset((uint8_t *)out + SEGB_OFF, 0, lb); }
+    out->magic = MAGIC;
+    /* the parts may be longer (a newer game) or shorter (an older 5.8+ file) than ours */
+    uint8_t *tmp = malloc(hdr[2] > hdr[3] ? hdr[2] : hdr[3]); if (!tmp) return 0;
+    int ok = fread(tmp, 1, hdr[2], f) == hdr[2]; if (ok) memcpy((uint8_t *)out + SEGA_OFF, tmp, hdr[2] < la ? hdr[2] : la);
+    if (ok) { ok = fread(tmp, 1, hdr[3], f) == hdr[3]; if (ok) memcpy((uint8_t *)out + SEGB_OFF, tmp, hdr[3] < lb ? hdr[3] : lb); }
+    free(tmp);
+    if (!ok || hdrOnly) return ok;
+    return rleUnpack(f, &out->ground[0][0], sizeof out->ground) && rleUnpack(f, &out->obj[0][0], sizeof out->obj) &&
+           rleUnpack(f, (uint8_t *)&out->ohp[0][0], sizeof out->ohp) && rleUnpack(f, &out->explored[0][0], sizeof out->explored);
+}
+
+/* an old 400x400 world becomes region (2,2), the middle of the big world */
+#define LDX (2 * RS)
+#define LDY (2 * RS)
+static float cvX(float x) { return x + LDX; }
+static float cvY(float y) { return y >= 400 ? y - 400 + CAVE0 + LDY : y + LDY; }
+static void convertV7(const StateV7 *o, State *out) {
+    memset(out, 0, sizeof(State));
+    for (int y = 0; y < 800; y++) {
+        int ny = (int)cvY((float)y);
+        memcpy(&out->ground[ny][LDX], o->ground[y], 400); memcpy(&out->obj[ny][LDX], o->obj[y], 400);
+        memcpy(&out->ohp[ny][LDX], o->ohp[y], 800); memcpy(&out->explored[ny][LDX / 8], o->explored[y], 50);
+    }
+    /* field blocks whose layout did not change */
+    memcpy(&out->px, &o->px, offsetof(StateV7, chest) - offsetof(StateV7, px));
+    memcpy(out->chest, o->chest, sizeof o->chest);
+    memcpy(out->st, o->st, sizeof o->st); out->nst = o->nst;
+    memcpy(&out->rng, &o->rng, offsetof(StateV7, explored) - offsetof(StateV7, rng));
+    memcpy(out->graves, o->graves, sizeof(StateV7) - offsetof(StateV7, graves));
+    out->magic = MAGIC;
+    /* move every position into the middle region */
+    out->px = cvX(o->px); out->py = cvY(o->py);
+    for (int i = 0; i < MAXMOB; i++) { Mob *m = &out->mob[i]; if (!m->type) continue;
+        m->x = cvX(m->x); m->y = cvY(m->y); m->hx = cvX(m->hx); m->hy = cvY(m->hy); m->wx = cvX(m->wx); m->wy = cvY(m->wy); }
+    for (int c = 0; c < 160; c++) if (out->chest[c].used) { out->chest[c].x = (int16_t)cvX(out->chest[c].x); out->chest[c].y = (int16_t)cvY(out->chest[c].y); }
+    if (out->nst > 96) out->nst = 96;
+    for (int k = 0; k < out->nst; k++) { out->st[k].x = (int16_t)cvX(out->st[k].x); out->st[k].y = (int16_t)cvY(out->st[k].y); }
+    out->spawnX = cvX(o->spawnX); out->spawnY = cvY(o->spawnY); out->bedX = cvX(o->bedX); out->bedY = cvY(o->bedY);
+    for (int g = 0; g < MAXGRAVE; g++) if (out->graves[g].used) { out->graves[g].x = (int16_t)cvX(out->graves[g].x); out->graves[g].y = (int16_t)cvY(out->graves[g].y); }
+    out->tornX = cvX(o->tornX); out->tornY = cvY(o->tornY);
+    if (o->hasTreasure) { out->treasureX = (int)cvX((float)o->treasureX); out->treasureY = (int)cvY((float)o->treasureY); }
+    for (int k = 0; k < 48; k++) if (o->signs[k].x || o->signs[k].y || o->signs[k].t[0]) { out->signs[k].x = (int16_t)cvX(o->signs[k].x); out->signs[k].y = (int16_t)cvY(o->signs[k].y); }
+    out->worldSeed = (o->rng ^ 0x5EED1234u) | 1;
+    out->regionGen[2][2] = 1; out->legacyCenter = 1;
+}
+/* reads an old 5.0-5.7 file (any of its layouts) into the old struct */
+static int readStateV7(const uint8_t *buf, long sz, StateV7 *out) {
+    if (sz == (long)sizeof(StateV7)) { memcpy(out, buf, sizeof(StateV7)); return 1; }
+    if (sz < (long)sizeof(StateV7) && sz >= (long)offsetof(StateV7, tornX)) { memset(out, 0, sizeof(StateV7)); memcpy(out, buf, sz); return 1; }
+    /* 5.0-5.2: [..st] st[64] [nst..stat] crafted[N] (pad to 4) [spawnX..reserved] */
+    size_t pre = offsetof(StateV7, st), stOld = sizeof(Struct) * MAXSTRUCT_OLD, mid = offsetof(StateV7, crafted) - offsetof(StateV7, nst);
+    size_t head = pre + stOld + mid, tail = offsetof(StateV7, tornX) - offsetof(StateV7, spawnX);
+    static const int OLDN[2] = {146, 156};
+    for (int k = 0; k < 2; k++) {
+        size_t off = (head + OLDN[k] + 3) & ~(size_t)3;
+        if ((long)(off + tail) != sz) continue;
+        memset(out, 0, sizeof(StateV7)); memcpy(out, buf, pre); memcpy(out->st, buf + pre, stOld); memcpy(&out->nst, buf + pre + stOld, mid);
+        memcpy(out->crafted, buf + head, OLDN[k]); memcpy(&out->spawnX, buf + off, tail);
+        return 1;
+    }
+    return 0;
+}
+static int fileMagic(const char *path) {
+    FILE *f = fopen(path, "rb"); if (!f) return 0;
+    uint32_t m = 0; if (fread(&m, 4, 1, f) != 1) m = 0; fclose(f); return (int)m;
+}
+
 static void saveGame(void) {
     if (netMode == NM_CLIENT) { saveProfile(); return; }
     /* a save from an older version is kept as a backup before it is replaced by the new format */
-    { FILE *o = fopen(curSave, "rb");
-      if (o) { fseek(o, 0, SEEK_END); long sz = ftell(o);
-        if (sz > 0 && sz != (long)sizeof(State)) { char bp[160]; const char *bn = strrchr(curSave, '/'); snprintf(bp, sizeof bp, DIR_BAK "/%s.stara_wersja", bn ? bn + 1 : curSave); FILE *b = fopen(bp, "rb");
-          if (!b) { b = fopen(bp, "wb"); if (b) { fseek(o, 0, SEEK_SET); char buf[65536]; size_t r; while ((r = fread(buf, 1, sizeof buf, o)) > 0) fwrite(buf, 1, r, b); } }
-          if (b) fclose(b); }
+    if ((uint32_t)fileMagic(curSave) != MAGIC8) { FILE *o = fopen(curSave, "rb");
+      if (o) { char bp[160]; const char *bn = strrchr(curSave, '/'); snprintf(bp, sizeof bp, DIR_BAK "/%s.stara_wersja", bn ? bn + 1 : curSave); FILE *b = fopen(bp, "rb");
+          if (!b) { b = fopen(bp, "wb"); if (b) { char buf[65536]; size_t r; while ((r = fread(buf, 1, sizeof buf, o)) > 0) fwrite(buf, 1, r, b); } }
+          if (b) fclose(b);
         fclose(o); } }
     /* write to a temp file first, then replace - a crash while saving can no longer destroy the world */
     char tp[96]; snprintf(tp, sizeof tp, "%s.tmp", curSave);
     FILE *f = fopen(tp, "wb"); if (!f) { setMsg("Nie udało się zapisać gry!"); return; }
-    S.magic = MAGIC; size_t w = fwrite(&S, sizeof S, 1, f); int cl = fclose(f);
-    if (w != 1 || cl != 0) { remove(tp); setMsg("Nie udało się zapisać gry (brak miejsca?)"); return; }
+    S.magic = MAGIC; int w = writeState8(f); int cl = fclose(f);
+    if (!w || cl != 0) { remove(tp); setMsg("Nie udało się zapisać gry (brak miejsca?)"); return; }
     remove(curSave); if (rename(tp, curSave) != 0) { setMsg("Nie udało się zapisać gry!"); return; }
     hasSave = 1;
 }
-/* reads any 5.x save of the current family (exact size, a shorter 5.3-5.5 file, or the 5.0-5.2 layout) into *out */
-static int readStateFile(const char *path, State *out) {
+/* reads any 5.x save into *out (hdrOnly: only the small part - enough for the world list) */
+static int readStateFileEx(const char *path, State *out, int hdrOnly) {
     FILE *f = fopen(path, "rb"); if (!f) return 0;
-    fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
-    uint32_t magic = 0; if (fread(&magic, 4, 1, f) != 1 || magic != MAGIC || sz <= 0) { fclose(f); return 0; }
+    uint32_t magic = 0; if (fread(&magic, 4, 1, f) != 1) { fclose(f); return 0; }
     fseek(f, 0, SEEK_SET);
-    uint8_t *buf = malloc(sz); if (!buf) { fclose(f); return 0; }
-    int ok = 0;
-    if (fread(buf, 1, sz, f) == (size_t)sz) {
-        if (sz == (long)sizeof(State)) { memcpy(out, buf, sizeof(State)); ok = 1; }
-        else if (sz < (long)sizeof(State) && sz >= (long)offsetof(State, tornX)) { memset(out, 0, sizeof(State)); memcpy(out, buf, sz); ok = 1; }
-        else {
-            /* old layout: [..st] st[64] [nst..stat] crafted[N] (pad to 4) [spawnX..reserved] */
-            size_t pre = offsetof(State, st), stOld = sizeof(Struct) * MAXSTRUCT_OLD, mid = offsetof(State, crafted) - offsetof(State, nst);
-            size_t head = pre + stOld + mid, tail = offsetof(State, tornX) - offsetof(State, spawnX);
-            static const int OLDN[2] = {146, 156};
-            for (int k = 0; k < 2 && !ok; k++) {
-                size_t off = (head + OLDN[k] + 3) & ~(size_t)3;
-                if ((long)(off + tail) != sz) continue;
-                memset(out, 0, sizeof(State)); memcpy(out, buf, pre); memcpy(out->st, buf + pre, stOld); memcpy(&out->nst, buf + pre + stOld, mid);
-                memcpy(out->crafted, buf + head, OLDN[k]); memcpy(&out->spawnX, buf + off, tail);
-                ok = 1;
-            }
-        }
+    if (magic == MAGIC8) { int ok = readState8(f, out, hdrOnly); fclose(f); return ok; }
+    if (magic != MAGIC) { fclose(f); return 0; }
+    fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
+    uint8_t *buf = malloc(sz > 0 ? sz : 1); StateV7 *old = malloc(sizeof(StateV7));
+    int ok = buf && old && sz > 0 && fread(buf, 1, sz, f) == (size_t)sz && readStateV7(buf, sz, old);
+    fclose(f); free(buf);
+    if (ok) {
+        if (hdrOnly) { out->creative = old->creative; out->diff = old->diff; out->day = old->day; out->level = old->level; out->playTime = old->playTime; memcpy(out->worldName, old->worldName, 32); }
+        else convertV7(old, out);
     }
-    free(buf); fclose(f);
+    free(old);
     return ok;
 }
+static int readStateFile(const char *path, State *out) { return readStateFileEx(path, out, 0); }
+static void finishLegacy(void) {
+    /* things an old world still needs once it sits in the big world */
+    RX0 = 2 * RS; RY0 = 2 * RS;
+    if (S.reserved[0] == 0x4D355635) {   /* converted from game 3.x/4.x: caves, villages, islands */
+        S.reserved[0] = 0; uint32_t seed = S.rng ^ 0xA5A5F00Du;
+        genCaves(seed); genVillages(seed, 4); genIslands(seed, 6); placeMap();
+        gainXPQuiet(S.stat[ST_KILLS] * 3 + S.day * 15 + S.stat[ST_STRUCTS] * 10 + S.stat[ST_BOSS] * 200);
+        setMsgC("Świat zaktualizowany: dodano jaskinie, wioski i wyspy!", 0x90ff90);
+    }
+    if (!S.v9done) { genV9(S.rng ^ 0x9E3779B9u); setMsgC("Świat zaktualizowany do 5.3: lochy, drzewa owocowe, statki piratów i wraki!", 0x90ff90); }
+    if (!S.stoneThinned) {   /* 5.1: mountains had far too many rocks */
+        for (int y = RY0; y < RY1; y++) for (int x = RX0; x < RX1; x++) if (S.ground[y][x] == G_STONE && S.obj[y][x] == O_ROCK && (hash2(x - LDX, y - LDY, 4711) & 3) != 0) S.obj[y][x] = O_NONE;
+        S.stoneThinned = 1;
+    }
+}
 static int loadGame(void) {
-    FILE *f = fopen(curSave, "rb"); if (!f) return 0;
-    State *tmp = malloc(sizeof(State)); if (!tmp) { fclose(f); return 0; }
-    memset(tmp, 0, sizeof(State));
-    size_t n = fread(tmp, 4, 1, f); fclose(f); (void)n;
-    int ok = 0;
-    if (tmp->magic == MAGIC) ok = readStateFile(curSave, &S);
-    else if (tmp->magic == MAGIC_V5 || tmp->magic == MAGIC_V4) {
+    uint32_t magic = (uint32_t)fileMagic(curSave); if (!magic) return 0;
+    int ok = 0, legacy = 0;
+    if (magic == MAGIC8) ok = readStateFile(curSave, &S);
+    else if (magic == MAGIC) { ok = readStateFile(curSave, &S); legacy = ok; }
+    else if (magic == MAGIC_V5 || magic == MAGIC_V4) {
         /* upgrade an older save (game 3.x / 4.x): convert field by field, then add caves, villages and islands */
-        f = fopen(curSave, "rb"); fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
-        StateV5 *old = calloc(1, sizeof(StateV5));
-        int v4 = tmp->magic == MAGIC_V4;
+        FILE *f = fopen(curSave, "rb"); fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
+        StateV5 *old = calloc(1, sizeof(StateV5)); StateV7 *mid = calloc(1, sizeof(StateV7));
+        int v4 = magic == MAGIC_V4;
         long want = v4 ? (long)offsetof(StateV5, spawnX) : (long)sizeof(StateV5);
-        if (old && sz == want && fread(old, 1, sz, f) == (size_t)sz) {
+        if (old && mid && sz == want && fread(old, 1, sz, f) == (size_t)sz) {
             char bak[64]; snprintf(bak, sizeof bak, "%s.v%d.bak", curSave, v4 ? 4 : 5);
             FILE *b = fopen(bak, "wb"); if (b) { fwrite(old, 1, sz, b); fclose(b); }
-            convertV5(old, v4); ok = 1;
-            setMsgC("Świat zaktualizowany do wersji 5.1: dodano jaskinie, wioski i wyspy!", 0x90ff90);
+            convertV5(old, v4, mid); convertV7(mid, &S); ok = legacy = 1;
         }
-        free(old); fclose(f);
+        free(old); free(mid); fclose(f);
     }
-    free(tmp);
     if (ok) backupWorld(curSave);   /* a copy of the world as it was before this play session */
     if (ok) {
         if (!S.worldName[0]) snprintf(S.worldName, sizeof S.worldName, "Mój świat");
-        if (!S.v9done) { genV9(S.rng ^ 0x9E3779B9u); setMsgC("Świat zaktualizowany do 5.3: lochy, drzewa owocowe, statki piratów i wraki!", 0x90ff90); }
-        if (!S.stoneThinned) {   /* 5.1: mountains had far too many rocks */
-            for (int y = 0; y < SURF; y++) for (int x = 0; x < WW; x++) if (S.ground[y][x] == G_STONE && S.obj[y][x] == O_ROCK && (hash2(x, y, 4711) & 3) != 0) S.obj[y][x] = O_NONE;
-            S.stoneThinned = 1;
-        }
+        if (legacy) { finishLegacy(); setMsgC("Świat jest teraz 25x większy! Twój stary świat leży na środku - nowe tereny powstają, gdy do nich podejdziesz.", 0x90ff90); }
+        if (!S.worldSeed) S.worldSeed = (S.rng ^ 0x5EED1234u) | 1;
+        int any = 0; for (int j = 0; j < NREG; j++) for (int i = 0; i < NREG; i++) any |= S.regionGen[j][i];
+        if (!any) S.regionGen[2][2] = 1;
     }
     return ok;
 }
