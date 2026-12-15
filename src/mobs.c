@@ -239,7 +239,7 @@ static void updateArrows(float dt) {
     for (int a = 0; a < 96; a++) if (arrows[a].t > 0) {
         Arrow *r = &arrows[a]; r->t -= dt; r->x += r->vx * dt; r->y += r->vy * dt;
         int ax = (int)r->x, ay = (int)r->y;
-        if (!inW(ax, ay) || (OB[S.obj[ay][ax]].solid && S.obj[ay][ax] != O_TOWER && S.obj[ay][ax] != O_BUSH && S.obj[ay][ax] != O_BUSHE)) { r->t = 0; sfxAt(SFX_ARROWHIT, r->x, r->y, 0.6f, 1); burst(r->x, r->y, 0x8a5a2b, 2, 1); continue; }
+        if (!inW(ax, ay) || (r->owner != NK_WORLD && OB[S.obj[ay][ax]].solid && S.obj[ay][ax] != O_TOWER && S.obj[ay][ax] != O_BUSH && S.obj[ay][ax] != O_BUSHE)) { r->t = 0; sfxAt(SFX_ARROWHIT, r->x, r->y, 0.6f, 1); burst(r->x, r->y, 0x8a5a2b, 2, 1); continue; }
         float hr = r->kind == PJ_FIRE ? 0.6f : 0.45f;
         if (r->enemy) {
             if (r->owner == 255) { if (playerDeadT <= 0 && hypotf(S.px - r->x, S.py - 0.3f - r->y) < hr) r->t = 0; continue; }   /* visual copy on clients */
@@ -285,7 +285,7 @@ static void updateMobs(float dt) {
         if (m->burn > 0) {
             m->burn -= dt; m->hp -= 5 * dt;
             if (rnd() % 3 == 0) burst(m->x + frand() * 0.6f - 0.3f, m->y - 0.5f * I->scale, frand() < 0.5f ? 0xff7020 : 0xffd040, 1, 1.5f);
-            if (m->hp <= 0) { killMob(m); continue; }
+            if (m->hp <= 0) { netKiller = NK_WORLD; killMob(m); netKiller = 0; continue; }
         }
         if (v9MobTick(m, dt, npid, npx, npy, dist) || !m->type) continue;
         if (m->atk > 0 && I->kind == K_NEUTRAL) m->atk -= dt;
@@ -298,7 +298,7 @@ static void updateMobs(float dt) {
         if ((I->kind == K_HOSTILE || I->kind == K_NEUTRAL) && inW(zx, zy) && S.obj[zy][zx] == O_SPIKES) {
             sp *= 0.35f; m->hp -= 12 * dt; if (m->hurt <= 0) m->hurt = 0.05f;
             if (frand() < dt * 3 && --S.ohp[zy][zx] <= 0) { S.obj[zy][zx] = O_NONE; burst(zx + 0.5f, zy + 0.5f, 0x8c8c8c, 8, 2); }
-            if (m->hp <= 0) { killMob(m); continue; }
+            if (m->hp <= 0) { netKiller = NK_WORLD; killMob(m); netKiller = 0; continue; }
         }
         /* undead burn in daylight */
         if (I->undead && ml > 0.8f) {
@@ -436,7 +436,7 @@ static void updateMobs(float dt) {
             for (int i = 0; i < MAXMOB; i++) if (S.mob[i].type && MI[S.mob[i].type].kind == K_HOSTILE) {
                 float d = hypotf(S.mob[i].x - tx - 0.5f, S.mob[i].y - ty - 0.5f); if (d < bd) { bd = d; best = &S.mob[i]; }
             }
-            if (best) { sfxAt(SFX_BOW, tx + 0.5f, ty + 0.5f, 0.4f, 1.25f); shootArrow(tx + 0.5f, ty + 0.1f, best->x, best->y - 0.3f, 14, 10, 0); }
+            if (best) { sfxAt(SFX_BOW, tx + 0.5f, ty + 0.5f, 0.4f, 1.25f); shootArrow(tx + 0.5f, ty + 0.1f, best->x, best->y - 0.3f, 14, 10, 0); arrows[lastArrow].owner = NK_WORLD; arrows[lastArrow].t = 1.0f; }
         }
     }
     updateArrows(dt);

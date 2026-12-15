@@ -276,6 +276,7 @@ static void onMobKilled(Mob *m) {
     if (I->kind == K_HOSTILE) { xp = (int)(mobMaxHp(m->type) / 4); if (xp < 2) xp = 2; if (m->flags & MF_RAID) xp += 4; }
     else if (I->kind == K_NEUTRAL) xp = 4;
     else if (I->kind == K_PASSIVE) xp = 1;
+    if (netKiller == NK_WORLD) return;   /* spikes / towers / fire: no XP, the loot is on the ground */
     if (netKiller == myId || netMode != NM_HOST) { if (xp) gainXP(xp, m->x, m->y); if (hostile) { S.stat[ST_KILLS]++; vqOnKill(); } }
     else netGiveXP(netKiller, xp, hostile ? 1 : 0);
 }

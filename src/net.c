@@ -348,6 +348,7 @@ static void netChestSync(int close) {
     memcpy(chestSent, ch->s, sizeof chestSent);
 }
 static void netGive(int pid, int item, int n, float x, float y) {
+    if (pid == NK_WORLD) { dropItemN(item, n, 0, x, y); return; }
     if (pid == myId || netMode != NM_HOST) { giveItem(item, n, x, y); return; }
     WBuf b; wb_init(&b, MSG_GIVE); wb_u8(&b, item); wb_u8(&b, n); wb_f32(&b, x); wb_f32(&b, y); wb_u16(&b, 0); wb_u8(&b, 0); wb_u8(&b, 0); netSendTo(pid, &b, 1);
 }
@@ -356,6 +357,7 @@ static void netGiveSlot(int pid, const Slot *s, float x, float y) {
     WBuf b; wb_init(&b, MSG_GIVE); wb_u8(&b, s->item); wb_u8(&b, s->cnt); wb_f32(&b, x); wb_f32(&b, y); wb_u16(&b, s->dur); wb_u8(&b, s->ench); wb_u8(&b, s->lvl); netSendTo(pid, &b, 1);
 }
 static void netGiveXP(int pid, int xp, int flags) {
+    if (pid <= 0 || pid >= MAXP) return;
     if (pid == myId || netMode != NM_HOST) { applyRemoteXP(xp, flags, S.px, S.py); return; }
     if (pid <= 0 || pid >= MAXP || !NP[pid].active) return;
     WBuf b; wb_init(&b, MSG_XP); wb_u16(&b, xp); wb_u8(&b, flags); netSendTo(pid, &b, 1);

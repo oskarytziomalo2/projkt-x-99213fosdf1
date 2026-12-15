@@ -19,6 +19,7 @@ static uint8_t *netWorldBuf = 0; static int netWorldLen = 0, netWorldGot = 0;
 static char netError[128] = "";
 static char netIpBuf[64] = "127.0.0.1";
 static char myName[24] = "Gracz";
+#define NK_WORLD 254          /* killed by spikes, towers or fire: loot falls on the ground */
 static int netKiller = 0;          /* who gets drops of the mob being processed (host) */
 static int chestWaitX = -1, chestWaitY = -1;
 static const uint32_t PCOL[MAXP] = {0x3a6ec8, 0xd04040, 0x40b040, 0xe0b020, 0x9050d0, 0xf08030, 0x30c0c0, 0xe070b0};

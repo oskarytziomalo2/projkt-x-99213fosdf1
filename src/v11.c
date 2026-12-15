@@ -55,7 +55,8 @@ static void v11EliteKilled(Mob *m) {
     netGive(k, RARE[e][0], e == EL_ICE ? 1 : irand(1, 3), m->x, m->y - 0.7f);
     if (frand() < 0.4f) netGive(k, RARE[e][1], e >= EL_SHADOW ? irand(2, 4) : 1, m->x, m->y - 1.0f);
     if (frand() < 0.06f) netGive(k, I_TREASUREMAP, 1, m->x, m->y - 1.2f);
-    if (k == myId || netMode == NM_NONE) { S.stat[ST_ELITES]++; gainXP(40, m->x, m->y - 1); }
+    if (k == NK_WORLD) { }
+    else if (k == myId || netMode == NM_NONE) { S.stat[ST_ELITES]++; gainXP(40, m->x, m->y - 1); }
     else if (netMode == NM_HOST) netGiveXP(k, 40, 0);
     addRing(m->x, m->y - 0.3f, 2.2f, 0.6f, ELCOL[e]);
     burst(m->x, m->y - 0.5f, ELCOL[e], 24, 4);
