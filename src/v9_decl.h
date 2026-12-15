@@ -1,5 +1,5 @@
 /* v9 (5.3) forward declarations */
-#define GAME_VERSION "5.7.1"
+#define GAME_VERSION "5.7.2"
 static volatile int updState;            /* 0 nothing, 1 update available, 2 downloading, 3 ready -> restart, 4 failed */
 static char updVer[32]; static volatile float updProg;
 static void (*platformUpdate)(void) = 0;
@@ -54,3 +54,5 @@ static void textEdit(Input *in, char *buf, int max, int ipOnly);
 static int maxMana(void);
 static int minimapOn = 1;
 static void v10AbilHud(int x, int y);
+static void (*platformOpenSaves)(void) = 0;
+static void backupWorld(const char *path);

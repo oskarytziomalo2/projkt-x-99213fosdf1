@@ -5,10 +5,11 @@
      Deepwild.exe (and DeepwildServer.exe, if it sits next to the game) are downloaded and swapped, then the game restarts. */
 #include <wininet.h>
 #include <shlobj.h>
+#include <shellapi.h>
 #ifndef UPDATE_BASE
 #define UPDATE_BASE "https://raw.githubusercontent.com/oskarytziomalo2/projkt-x-99213fosdf1/main/update"
 #endif
-static char exeDir[MAX_PATH], exePath[MAX_PATH], updBase[256];
+static char exeDir[MAX_PATH], exePath[MAX_PATH], updBase[256], saveDirPath[MAX_PATH * 2];
 
 static void copyIfMissing(const char *dstDir, const char *name) {
     char src[MAX_PATH * 2], dst[MAX_PATH * 2];
@@ -21,7 +22,9 @@ static void setupSaveDir(void) {
     snprintf(dir, sizeof dir, "%s\\Deepwild", ad); CreateDirectoryA(dir, NULL);
     if (GetFileAttributesA(dir) == INVALID_FILE_ATTRIBUTES) return;
     static const char *PAT[] = {"minesurvival_*.dat", "minesurvival_*.txt", "serwer_*.txt", "discord_id*"};
-    for (int p = 0; p < 4; p++) {
+    char sw[MAX_PATH * 2]; snprintf(sw, sizeof sw, "%s\\Swiaty", dir);
+    int migrated = GetFileAttributesA(sw) != INVALID_FILE_ATTRIBUTES;   /* 5.7.2+: already organised into folders */
+    for (int p = 0; p < 4 && !migrated; p++) {
         char q[MAX_PATH * 2]; snprintf(q, sizeof q, "%s\\%s", exeDir, PAT[p]);
         WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA(q, &fd);
         if (h == INVALID_HANDLE_VALUE) continue;
@@ -30,7 +33,12 @@ static void setupSaveDir(void) {
     }
     { char s[MAX_PATH * 2], d[MAX_PATH * 2]; snprintf(s, sizeof s, "%s\\steam_appid.txt", exeDir); snprintf(d, sizeof d, "%s\\steam_appid.txt", dir); CopyFileA(s, d, FALSE); }
     SetCurrentDirectoryA(dir);
+    snprintf(saveDirPath, sizeof saveDirPath, "%s", dir);
+    /* a shortcut next to the game: "Zapisy gry.url" opens the save folder */
+    { char sc[MAX_PATH * 2]; snprintf(sc, sizeof sc, "%s\\Zapisy gry.url", exeDir); FILE *f = fopen(sc, "w");
+      if (f) { char u[MAX_PATH * 2]; snprintf(u, sizeof u, "%s", dir); for (char *c = u; *c; c++) if (*c == '\\') *c = '/'; fprintf(f, "[InternetShortcut]\nURL=file:///%s\nIconFile=%s\nIconIndex=0\n", u, exePath); fclose(f); } }
 }
+static void openSaveFolder(void) { if (saveDirPath[0]) ShellExecuteA(NULL, "open", saveDirPath, NULL, NULL, SW_SHOWNORMAL); }
 static int verNum(const char *v) { int a = 0, b = 0, c = 0; sscanf(v, "%d.%d.%d", &a, &b, &c); return a * 10000 + b * 100 + c; }
 
 /* download a URL into memory (or a file when out != NULL); progress goes to updProg */
@@ -91,6 +99,7 @@ static void updaterStart(void) {
     { char f[MAX_PATH * 2]; snprintf(f, sizeof f, "%s\\aktualizacje_url.txt", exeDir); FILE *fp = fopen(f, "r"); if (fp) { char b[256] = ""; if (fgets(b, sizeof b, fp)) { b[strcspn(b, "\r\n ")] = 0; if (!strncmp(b, "https://", 8)) snprintf(updBase, sizeof updBase, "%s", b); } fclose(fp); } }
     size_t L = strlen(updBase); while (L && updBase[L - 1] == '/') updBase[--L] = 0;
     setupSaveDir();
+    platformOpenSaves = openSaveFolder;
     platformUpdate = platformUpdateGo;
     if (updBase[0]) CreateThread(NULL, 0, updCheckThread, NULL, 0, NULL);
 }

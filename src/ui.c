@@ -443,7 +443,6 @@ static void drawLogo(int cx, int y) {
 static void drawTitle(Input *in) {
     drawTitleBg();
     drawLogo(SW / 2, 34);
-    textC("AKTUALIZACJA " GAME_VERSION " - RÓŻDŻKI Z UMIEJĘTNOŚCIAMI (PPM) I NOWE MODELE", SW / 2, 94, 1, 0xffe080);
     drawChar(SPR_P_DOWN, SW / 2 - 150, 150, 3, 0, skinShirt, skinHair, skinSkin, 0, 0);
     if (netError[0]) textC(netError, SW / 2, 342, 1, 0xff8080);
     sprEx(SPR_DOG, SW / 2 - 190, 174, 2, 0, 0, 0, 0, 0);
@@ -472,7 +471,6 @@ static void drawTitle(Input *in) {
             textC("Zapisy są bezpieczne", 95, 44, 1, 0xa0b0a0);
         } else text("Gotowe! Uruchamiam ponownie...", 12, 16, 0x90ff90);
     }
-    if (platformDiscordStatus) text(platformDiscordStatus(), 6, SH - 14, 0x8a94e0);
 }
 
 /* ---------------- multiplayer menus ---------------- */
@@ -565,7 +563,7 @@ static void drawNetWait(Input *in) {
 }
 
 /* ---------------- settings / music ---------------- */
-#define SETFILE "minesurvival_settings.txt"
+#define SETFILE DIR_SET "/minesurvival_settings.txt"
 static int volBeforeMute = 6;
 static void saveSettings(void) { FILE *f = fopen(SETFILE, "w"); if (f) { fprintf(f, "muzyka %d\ndzwieki %d\nkoszulka %d\nwlosy %d\nskora %d\ngrafika %d\npelny_ekran %d\nminimapa %d\n", musicVol, sfxVol, skinShirt, skinHair, skinSkin, gfxLevel, fullscreenPref, minimapOn); fclose(f); } }
 static void loadSettings(void) {
@@ -597,6 +595,7 @@ static void updateMusicMood(void) {
 
 /* ---------------- main entry points ---------------- */
 void game_init(void) {
+    setupFolders();
     loadSettings(); loadSrvCfg();
     audio_init();
     if (steam_init()) snprintf(myName, sizeof myName, "%.23s", steamMyName);
@@ -721,7 +720,6 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
         drawWorld(); applyLighting();
         rectA(0, 0, SW, SH, 0, 170);
         textC("PAUZA", SW / 2, 30, 3, 0xffffff);
-        if (platformDiscordStatus) text(platformDiscordStatus(), 6, SH - 14, 0x9aa6ff);
         if (netMode != NM_NONE) {
             char ip[128]; static char ipCache[128]; static int ipDone = 0; if (!ipDone) { netLocalIP(ipCache, sizeof ipCache); ipDone = 1; } snprintf(ip, sizeof ip, "Twoje IP: %s (port 27015)", ipCache);
             if (netMode == NM_HOST) textC(ip, SW / 2, 64, 1, 0xc0d0ff);

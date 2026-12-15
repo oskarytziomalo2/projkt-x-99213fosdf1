@@ -81,7 +81,7 @@ static int applyWorldSnapshot(const uint8_t *b, int len) {
 }
 
 /* ---------------- player profile for joining other worlds ---------------- */
-#define MPFILE "minesurvival_mp_gracz.dat"
+#define MPFILE DIR_SET "/minesurvival_mp_gracz.dat"
 typedef struct { uint32_t magic; Slot inv[36]; Slot armor, acc; float hp, hunger, thirst; int quest, stat[Q_STATS]; uint8_t crafted[256]; char name[24]; uint8_t explored[WH][WW / 8]; float bedX, bedY; int hasBed;
                  int xp, level, skillPts, skill[8]; uint32_t ach[2]; int vqType, vqItem, vqNeed, vqHave, vqReward, vqVillage, riding, horseSeed; } MPProfile;
 static void saveProfile(void) {

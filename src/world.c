@@ -391,7 +391,7 @@ static void saveGame(void) {
     /* a save from an older version is kept as a backup before it is replaced by the new format */
     { FILE *o = fopen(curSave, "rb");
       if (o) { fseek(o, 0, SEEK_END); long sz = ftell(o);
-        if (sz > 0 && sz != (long)sizeof(State)) { char bp[96]; snprintf(bp, sizeof bp, "%s.kopia", curSave); FILE *b = fopen(bp, "rb");
+        if (sz > 0 && sz != (long)sizeof(State)) { char bp[160]; const char *bn = strrchr(curSave, '/'); snprintf(bp, sizeof bp, DIR_BAK "/%s.stara_wersja", bn ? bn + 1 : curSave); FILE *b = fopen(bp, "rb");
           if (!b) { b = fopen(bp, "wb"); if (b) { fseek(o, 0, SEEK_SET); char buf[65536]; size_t r; while ((r = fread(buf, 1, sizeof buf, o)) > 0) fwrite(buf, 1, r, b); } }
           if (b) fclose(b); }
         fclose(o); } }
@@ -453,6 +453,7 @@ static int loadGame(void) {
         free(old); fclose(f);
     }
     free(tmp);
+    if (ok) backupWorld(curSave);   /* a copy of the world as it was before this play session */
     if (ok) {
         if (!S.worldName[0]) snprintf(S.worldName, sizeof S.worldName, "Mój świat");
         if (!S.v9done) { genV9(S.rng ^ 0x9E3779B9u); setMsgC("Świat zaktualizowany do 5.3: lochy, drzewa owocowe, statki piratów i wraki!", 0x90ff90); }
@@ -463,7 +464,50 @@ static int loadGame(void) {
     }
     return ok;
 }
-static void slotPath(int k, char *out, int n) { if (k == 0) snprintf(out, n, "%s", SAVEFILE); else snprintf(out, n, "minesurvival_save_%d.dat", k + 1); }
+static void slotPath(int k, char *out, int n) { if (k == 0) snprintf(out, n, "%s", SAVEFILE); else snprintf(out, n, DIR_WORLDS "/minesurvival_save_%d.dat", k + 1); }
+/* ---- folders, migration of the old flat layout, rotating backups ---- */
+#ifdef _WIN32
+#include <direct.h>
+#define MKDIR(p) _mkdir(p)
+#else
+#define MKDIR(p) mkdir(p, 0755)
+#endif
+static int fileExists(const char *p) { FILE *f = fopen(p, "rb"); if (f) { fclose(f); return 1; } return 0; }
+static int copyFile(const char *src, const char *dst) {
+    FILE *a = fopen(src, "rb"); if (!a) return 0; FILE *b = fopen(dst, "wb"); if (!b) { fclose(a); return 0; }
+    char buf[65536]; size_t r; int ok = 1; while ((r = fread(buf, 1, sizeof buf, a)) > 0) if (fwrite(buf, 1, r, b) != r) { ok = 0; break; }
+    fclose(a); if (fclose(b) != 0) ok = 0; return ok;
+}
+static void moveIntoFolder(const char *oldp, const char *newp) {
+    if (!fileExists(oldp) || fileExists(newp)) return;
+    if (rename(oldp, newp) != 0 && copyFile(oldp, newp)) remove(oldp);
+}
+static void setupFolders(void) {
+    MKDIR(DIR_WORLDS); MKDIR(DIR_SET); MKDIR(DIR_BAK);
+    char o[96], n[96];
+    for (int k = 0; k < MAXSLOT; k++) {   /* old flat files -> Swiaty/ (also their .kopia files) */
+        if (k == 0) snprintf(o, sizeof o, "minesurvival_save.dat"); else snprintf(o, sizeof o, "minesurvival_save_%d.dat", k + 1);
+        slotPath(k, n, sizeof n); moveIntoFolder(o, n);
+        char o2[110], n2[110]; snprintf(o2, sizeof o2, "%s.kopia", o); snprintf(n2, sizeof n2, DIR_BAK "/%s.kopia", o); moveIntoFolder(o2, n2);
+        snprintf(o2, sizeof o2, "%s.v5.bak", o); snprintf(n2, sizeof n2, DIR_BAK "/%s.v5.bak", o); moveIntoFolder(o2, n2);
+        snprintf(o2, sizeof o2, "%s.v4.bak", o); snprintf(n2, sizeof n2, DIR_BAK "/%s.v4.bak", o); moveIntoFolder(o2, n2);
+    }
+    moveIntoFolder("minesurvival_settings.txt", DIR_SET "/minesurvival_settings.txt");
+    moveIntoFolder("minesurvival_servers.txt", DIR_SET "/minesurvival_servers.txt");
+    moveIntoFolder("minesurvival_mp_gracz.dat", DIR_SET "/minesurvival_mp_gracz.dat");
+}
+/* keep the last 5 copies of every world: "Kopie zapasowe/<world file>_kopia1..5.dat", the oldest one is replaced */
+static void backupWorld(const char *path) {
+    if (!fileExists(path)) return;
+    const char *base = strrchr(path, '/'); base = base ? base + 1 : path;
+    char best[160] = ""; time_t bt = 0;
+    for (int k = 1; k <= 5; k++) {
+        char p[160]; snprintf(p, sizeof p, DIR_BAK "/%.*s_kopia%d.dat", (int)(strlen(base) > 4 ? strlen(base) - 4 : strlen(base)), base, k);
+        struct stat st; if (stat(p, &st) != 0) { snprintf(best, sizeof best, "%s", p); break; }
+        if (!best[0] || st.st_mtime < bt) { bt = st.st_mtime; snprintf(best, sizeof best, "%s", p); }
+    }
+    if (best[0]) copyFile(path, best);
+}
 static void checkSave(void) {
     hasSave = 0; time_t best = 0;
     for (int k = 0; k < MAXSLOT; k++) {

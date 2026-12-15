@@ -14,7 +14,11 @@
 #define SH 360
 #define TS 16
 #define NINV 36
-#define SAVEFILE "minesurvival_save.dat"
+/* 5.7.2: everything lives in sub-folders of the save directory */
+#define DIR_WORLDS "Swiaty"
+#define DIR_SET "Ustawienia"
+#define DIR_BAK "Kopie zapasowe"
+#define SAVEFILE DIR_WORLDS "/minesurvival_save.dat"
 #define MAXSLOT 8
 static char curSave[80] = SAVEFILE;
 #define MAGIC 0x4D535636u

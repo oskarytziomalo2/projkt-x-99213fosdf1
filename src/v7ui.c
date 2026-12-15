@@ -77,11 +77,16 @@ static void drawWorldList(Input *in) {
         else { newWorldName[0] = 0; snprintf(newWorldName, sizeof newWorldName, "Świat %d", freeSlot() + 1); mode = MODE_NEWWORLD; }
     }
     if (uiBtn(in, delConfirm == worldSel && worldSel >= 0 ? "Na pewno?" : "Usuń", 324, y, 118, 24, 0x7a3a30, worldSel >= 0 && worlds[worldSel].exists)) {
-        if (delConfirm == worldSel) { char p[80]; slotPath(worldSel, p, sizeof p); remove(p); scanWorlds(); worldSel = -1; delConfirm = -1; checkSave(); }
+        if (delConfirm == worldSel) {   /* deleted worlds go to the backup folder, not into the void */
+            char p[80], d[160]; slotPath(worldSel, p, sizeof p); const char *bn = strrchr(p, '/');
+            snprintf(d, sizeof d, DIR_BAK "/usuniety_%ld_%s", (long)time(NULL), bn ? bn + 1 : p);
+            if (rename(p, d) != 0) { if (copyFile(p, d)) remove(p); }
+            scanWorlds(); worldSel = -1; delConfirm = -1; checkSave(); setMsgC("Świat usunięty (kopia jest w folderze \"Kopie zapasowe\").", 0xffc080); }
         else delConfirm = worldSel;
     }
     if (uiBtn(in, "Wróć", 451, y, 118, 24, 0x5a5040, 1) || in->pressed[K_ESC]) { mode = worldHost ? MODE_MP : MODE_TITLE; worldHost = 0; }
-    textC("Kliknij dwa razy świat, aby od razu grać.", SW / 2, 334, 1, 0x9aa088);
+    text("Kliknij dwa razy świat, aby od razu grać.", 70, 338, 0x9aa088);
+    if (platformOpenSaves && uiBtn(in, "Folder zapisów", 451, 332, 118, 20, 0x4a4a3a, 1)) platformOpenSaves();
     if (msgT > 0) textC(msg, SW / 2, 288, 1, msgC);
 }
 
@@ -185,7 +190,7 @@ static void drawCreativeTab(Input *in) {
 typedef struct { char name[32], ip[64]; } ServerEntry;
 static ServerEntry servers[10]; static int nServers = 0, serversLoaded = 0;
 static char srvName[32] = "", srvIp[64] = ""; static int srvField = 0;
-#define SRVFILE "minesurvival_servers.txt"
+#define SRVFILE DIR_SET "/minesurvival_servers.txt"
 static void loadServers(void) {
     serversLoaded = 1; nServers = 0;
     FILE *f = fopen(SRVFILE, "r"); if (!f) return;
