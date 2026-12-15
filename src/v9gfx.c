@@ -264,7 +264,9 @@ static void ultraAtmosphere(int icx, int icy) {
     }
     if (ds > 0.3f && !S.rain) for (int k = 0; k < 70; k++) {   /* dust / pollen floating in the light */
         uint32_t h = hash2(k, 77, 9); float t = gtime * (0.05f + (h & 15) * 0.004f);
-        int x = (int)(fmodf((h % SW) + t * 60 + sinf(t * 7 + k) * 8 + SW * 4 - icx * 0.15f, SW)), y = (int)(fmodf(((h >> 10) % SH) - t * 25 + SH * 8 - icy * 0.15f, SH));
+        /* 5.9.4: in the big world the camera offset made these negative - they wrote outside the screen buffer and crashed the game */
+        int x = (int)(fmodf((h % SW) + t * 60 + sinf(t * 7 + k) * 8 - fmodf(icx * 0.15f, SW), SW)), y = (int)(fmodf(((h >> 10) % SH) - t * 25 - fmodf(icy * 0.15f, SH), SH));
+        if (x < 0) x += SW; if (y < 0) y += SH; if ((unsigned)x >= SW || (unsigned)y >= SH) continue;
         int a = (int)((sinf(gtime * 1.5f + k) * 0.5f + 0.5f) * 140 * ds);
         FB[y * SW + x] = mixc(FB[y * SW + x], 0xfff8d0, a);
     }
