@@ -256,27 +256,24 @@ static void titleCinematic(void) {
 
 /* ---------------- 6.0: player list (hold Tab in multiplayer) ---------------- */
 static void drawPlayerList(void) {
+    /* 6.0.1: compact, at the top of the screen */
     int ids[MAXP], n = 0;
     for (int i = 0; i < MAXP; i++) if (NP[i].active || i == myId) { if (i == 0 && netMode == NM_CLIENT && !NP[0].active) continue; if (i == 0 && netHostDedicated) continue; ids[n++] = i; }
-    int W = 300, H = 46 + n * 20, x = SW / 2 - W / 2, y = 40;
-    rectA(x, y, W, H, 0x0c0a08, 215); rectO(x, y, W, H, 0x8a6a30);
-    char b[64]; snprintf(b, sizeof b, "Gracze  %d/%d", n, netCfg.maxPlayers > 0 ? netCfg.maxPlayers : MAXP);
-    textC(b, SW / 2, y + 6, 1, 0xffd870);
-    text("Gracz", x + 12, y + 22, 0x9a9080); textR("Poziom", x + 200, y + 22, 0x9a9080); textR("Ping", x + W - 12, y + 22, 0x9a9080);
-    rect(x + 8, y + 33, W - 16, 1, 0x4a3a24);
+    int W = 236, H = 16 + n * 12, x = SW / 2 - W / 2, y = 4;
+    rectA(x, y, W, H, 0x0c0a08, 200); rectO(x, y, W, H, 0x8a6a30);
+    char b[64]; snprintf(b, sizeof b, "Gracze %d/%d", n, netCfg.maxPlayers > 0 ? netCfg.maxPlayers : MAXP);
+    textC(b, SW / 2, y + 3, 1, 0xffd870);
     for (int k = 0; k < n; k++) {
-        int i = ids[k], yy = y + 40 + k * 20, me = i == myId;
-        if (me) rectA(x + 6, yy - 3, W - 12, 18, 0xffe080, 25);
-        rect(x + 12, yy + 2, 8, 8, PCOL[i]);
-        const char *nm = me ? myName : NP[i].name;
-        snprintf(b, sizeof b, "%s%s", nm, i == 0 && !netHostDedicated ? "  (gospodarz)" : "");
-        text(b, x + 26, yy + 2, me ? 0xffffff : 0xd8d0c0);
-        int lv = me ? S.level : NP[i].level; snprintf(b, sizeof b, "%d", lv < 1 ? 1 : lv); textR(b, x + 200, yy + 2, 0xc0e0ff);
-        int hp = me ? (int)(S.hp * 100 / maxHp()) : NP[i].hp; rect(x + 206, yy + 4, 30, 4, 0x200808); rect(x + 206, yy + 4, (int)(30 * clampf(hp / 100.f, 0, 1)), 4, hp > 0 ? 0x50d050 : 0x606060);
-        int hostRow = i == 0 && !netHostDedicated, pg = hostRow ? 0 : me ? myPing : NP[i].ping;
-        if (hostRow) snprintf(b, sizeof b, "-"); else snprintf(b, sizeof b, "%d ms", pg);
+        int i = ids[k], yy = y + 14 + k * 12, me = i == myId, hostRow = i == 0 && !netHostDedicated;
+        if (me) rectA(x + 2, yy - 1, W - 4, 11, 0xffe080, 22);
+        rect(x + 5, yy + 2, 5, 5, PCOL[i]);
+        if (hostRow) { px(x + 13, yy + 1, 0xffd040); px(x + 15, yy + 3, 0xffd040); px(x + 17, yy + 1, 0xffd040); rect(x + 13, yy + 4, 5, 2, 0xffd040); }   /* crown = host */
+        textFit(me ? myName : NP[i].name, x + 21, yy + 1, 112, me ? 0xffffff : 0xd8d0c0);
+        int lv = me ? S.level : NP[i].level; snprintf(b, sizeof b, "Poz.%d", lv < 1 ? 1 : lv); text(b, x + 138, yy + 1, 0xc0e0ff);
+        int hp = me ? (int)(S.hp * 100 / maxHp()) : NP[i].hp; rect(x + 176, yy + 4, 18, 3, 0x200808); rect(x + 176, yy + 4, (int)(18 * clampf(hp / 100.f, 0, 1)), 3, hp > 0 ? 0x50d050 : 0x606060);
+        int pg = hostRow ? 0 : me ? myPing : NP[i].ping;
         uint32_t pc = hostRow ? 0xa0a0a0 : pg < 80 ? 0x70e070 : pg < 200 ? 0xe0d060 : 0xff7060;
-        textR(b, x + W - 12, yy + 2, pc);
-        for (int s = 0; s < 4; s++) { int on = pg < 60 ? 4 : pg < 120 ? 3 : pg < 250 ? 2 : 1; rect(x + W - 70 + s * 4, yy + 9 - s * 2, 3, 2 + s * 2, hostRow || s < on ? pc : 0x303030); }
+        if (hostRow) snprintf(b, sizeof b, "-"); else snprintf(b, sizeof b, "%d", pg);
+        textR(b, x + W - 5, yy + 1, pc);
     }
 }
