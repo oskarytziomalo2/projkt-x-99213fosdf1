@@ -443,8 +443,7 @@ static void drawLogo(int cx, int y) {
 static void drawTitle(Input *in) {
     drawTitleBg();
     drawLogo(SW / 2, 34);
-    textC("AKTUALIZACJA 5.3 - LOCHY, ZWIERZAKI, MORZE, POGODA I NOWA GRAFIKA", SW / 2, 100, 1, 0xffe080);
-    textC("Przetrwaj jak najwięcej dni!", SW / 2, 114, 1, 0xf0f0d0);
+    textC("AKTUALIZACJA " GAME_VERSION " - MAGIA, BUDOWANIE 2.0 I NOWA MUZYKA", SW / 2, 94, 1, 0xffe080);
     drawChar(SPR_P_DOWN, SW / 2 - 150, 150, 3, 0, skinShirt, skinHair, skinSkin, 0, 0);
     if (netError[0]) textC(netError, SW / 2, 342, 1, 0xff8080);
     sprEx(SPR_DOG, SW / 2 - 190, 174, 2, 0, 0, 0, 0, 0);
