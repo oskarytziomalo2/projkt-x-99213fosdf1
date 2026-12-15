@@ -135,12 +135,30 @@ static LRESULT CALLBACK WndProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     return DefWindowProc(w, m, wp, lp);
 }
 
+/* 5.9.1: if the game crashes, write what happened to "Raport bledu.txt" in the saves folder and try to save the world */
+static volatile LONG crashing;
+static LONG WINAPI crashFilter(EXCEPTION_POINTERS *ep) {
+    if (InterlockedExchange(&crashing, 1)) return EXCEPTION_EXECUTE_HANDLER;
+    FILE *f = fopen("Raport bledu.txt", "a");
+    if (f) {
+        SYSTEMTIME t; GetLocalTime(&t);
+        HMODULE base = GetModuleHandleA(NULL);
+        fprintf(f, "Deepwild %s - blad %04d-%02d-%02d %02d:%02d:%02d\n", GAME_VERSION, t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+        fprintf(f, "kod %08lX adres +%llX tryb %d siec %d pozycja %.0f,%.0f dzien %d\n\n", (unsigned long)ep->ExceptionRecord->ExceptionCode,
+                (unsigned long long)((char *)ep->ExceptionRecord->ExceptionAddress - (char *)base), mode, netMode, S.px, S.py, S.day);
+        fclose(f);
+    }
+    if (mode == MODE_PLAY || mode == MODE_INV || mode == MODE_PAUSE || mode == MODE_MAP || mode == MODE_ACH) saveGame();
+    MessageBoxA(NULL, "Gra napotkala blad i musi sie zamknac.\nSwiat zostal zapisany (jesli sie dalo).\nW folderze zapisow jest plik \"Raport bledu.txt\" - wyslij go tworcy gry.", "Deepwild", MB_ICONERROR);
+    return EXCEPTION_EXECUTE_HANDLER;
+}
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE hp, LPSTR cmd, int show) {
     (void)hp;
     /* save file next to the exe */
     char path[MAX_PATH]; DWORD n = GetModuleFileNameA(NULL, path, MAX_PATH);
     if (n > 0 && n < MAX_PATH) { char *s = strrchr(path, '\\'); if (s) { *s = 0; SetCurrentDirectoryA(path); } }
     updaterStart();   /* saves -> %APPDATA%\Deepwild, start the update check */
+    SetUnhandledExceptionFilter(crashFilter);
     SetProcessDPIAware();
     srand(GetTickCount());
 

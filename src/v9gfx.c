@@ -457,7 +457,7 @@ static void bloom(void) {
 }
 
 /* ---------------- public wrappers used by the UI ---------------- */
-static void drawWorld(void) { drawWorldBase(); }
+static void drawWorld(void) { drawWorldBase(); if (mode != MODE_TITLE && mode < MODE_MP) drawDrops(); }
 static void applyLighting(void) {
     if (gfxLevel == 1) applyLightingBase(); else applyLightingV9();
     if (gfxLevel >= 2) colorGrade();

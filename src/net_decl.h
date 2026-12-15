@@ -1,11 +1,11 @@
 /* multiplayer shared declarations (included before gameplay code) */
-#define NET_VER 13
+#define NET_VER 14
 #define MAXP 8
 enum { NM_NONE, NM_HOST, NM_CLIENT };
 enum { PK_NONE, PK_TCP, PK_STEAM };
 enum { MSG_HELLO = 1, MSG_WELCOME, MSG_WORLD, MSG_WORLDEND, MSG_PSTATE, MSG_MOBS, MSG_TILES, MSG_HIT, MSG_ARROW, MSG_DMG, MSG_GIVE,
        MSG_CHESTREQ, MSG_CHESTDATA, MSG_CHESTPUT, MSG_MOBACT, MSG_CHAT, MSG_PINFO, MSG_BYE, MSG_FULL, MSG_SLEEP, MSG_GRAVE, MSG_GRAVETAKE,
-       MSG_XP, MSG_PROJ, MSG_PVPHIT, MSG_PVPKILL, MSG_PVP, MSG_CFG, MSG_PING, MSG_PONG, MSG_FX, MSG_SIGN, MSG_REGPART, MSG_REGEND };
+       MSG_XP, MSG_PROJ, MSG_PVPHIT, MSG_PVPKILL, MSG_PVP, MSG_CFG, MSG_PING, MSG_PONG, MSG_FX, MSG_SIGN, MSG_REGPART, MSG_REGEND, MSG_CHESTBUSY, MSG_DROPADD, MSG_DROPTAKE, MSG_DROPS };
 enum { MA_TAME = 1, MA_SHEAR, MA_EGG, MA_GOLEM, MA_BOSS, MA_MOUNT, MA_HORSE, MA_FEED, MA_SPAWN };
 
 typedef struct { int active; char name[24]; float x, y, tx, ty, walk; int face, held, armor, hp; double lastSeen; int kind, conn; uint64_t sid; int pflags, level, armorEnch, skin[3]; } NetPlayer;
@@ -47,8 +47,11 @@ static void saveProfile(void);
 static float lightningT, thunderDelay;
 /* ---------------- byte buffer helpers ---------------- */
 typedef struct { uint8_t *d; int n, cap; } WBuf;
-static uint8_t netTx[1 << 20];
-static void wb_init(WBuf *b, uint8_t type) { b->d = netTx; b->n = 0; b->cap = sizeof netTx; b->d[b->n++] = type; }
+/* 5.9.1: a ring of buffers - a message built while another one is being built (e.g. a gift sent while relaying tiles)
+   no longer overwrites it. That used to corrupt messages: duplicated items and crashes for other players. */
+#define NTXB 8
+static uint8_t netTx[NTXB][1 << 20]; static int netTxI;
+static void wb_init(WBuf *b, uint8_t type) { netTxI = (netTxI + 1) % NTXB; b->d = netTx[netTxI]; b->n = 0; b->cap = sizeof netTx[0]; b->d[b->n++] = type; }
 static void wb_put(WBuf *b, const void *p, int n) { if (b->n + n <= b->cap) { memcpy(b->d + b->n, p, n); b->n += n; } }
 static void wb_u8(WBuf *b, int v) { uint8_t x = (uint8_t)v; wb_put(b, &x, 1); }
 static void wb_u16(WBuf *b, int v) { uint16_t x = (uint16_t)v; wb_put(b, &x, 2); }

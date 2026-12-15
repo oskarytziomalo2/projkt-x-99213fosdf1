@@ -59,7 +59,7 @@ static int moveStack(Slot *src, int to0, int to1) { /* quick-move src into range
     return !src->item;
 }
 static void putBackHeld(void) {
-    if (held.item) { int left = addItemDur(held.item, held.cnt, held.dur); held.item = 0; held.cnt = 0; if (left) setMsg("Część przedmiotów przepadła - brak miejsca."); }
+    if (held.item) { int heldItemTmp = held.item, heldDurTmp = held.dur; int left = addItemDur(held.item, held.cnt, held.dur); held.item = 0; held.cnt = 0; if (left) { setMsg("Brak miejsca - część przedmiotów leży na ziemi."); dropItemN(heldItemTmp, left, heldDurTmp, S.px, S.py); } }
 }
 
 static void clickSlot(Input *in, int id) {
@@ -386,6 +386,7 @@ static const char *HELP[] = {
     "WASD - ruch   Shift - bieg   LPM (przytrzymaj) - ścinaj, kop, atakuj, pij",
     "PPM - jedz, pij mikstury, stawiaj, używaj, handluj, strzyż, doj krowy",
     "1-9 / kółko - wybór   E - plecak   C - crafting   K - postać   M - mapa   F - zsiądź z konia",
+    "Q - wyrzuć przedmiot (Shift+Q - cały stos)   G - toaleta   T - czat",
     "F5 - zapis   F11 - pełny ekran   N - muzyka wł./wył.   Esc - pauza",
     "",
     "JAK GRAĆ",
@@ -635,6 +636,7 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
     }
 
     netTick(dt);
+    if (mode != MODE_TITLE && mode < MODE_MP) { dropsTick(dt); if (mode == MODE_PLAY) v11Sanity(); }
     bossAllDeadCheck();
     if ((mode == MODE_INV || mode == MODE_MAP || mode == MODE_PAUSE || mode == MODE_ACH) && S.hp <= 0 && playerDeadT <= 0) die();
     if (netMode == NM_HOST && (mode == MODE_INV || mode == MODE_PAUSE || mode == MODE_MAP || mode == MODE_HELP || mode == MODE_ACH)) {
@@ -710,10 +712,11 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
         drawWorld(); applyLighting();
         if (in->pressed[K_ESC] || in->pressed['E'] || in->pressed[K_TAB] || (in->pressed['C'] && invTab == 0) || (in->pressed['K'] && invTab == 3)) {
             putBackHeld();
-            if (netMode == NM_CLIENT && invTab == 1 && openChest >= 0) netSendChest(0, openChest, MSG_CHESTPUT);
+            if (netMode == NM_CLIENT && invTab == 1 && openChest >= 0) netChestSync(1);
             mode = MODE_PLAY; openChest = -1; craftLeft = 0; tradeMob = -1; break;
         }
         drawInventory(in, dt);
+        if (netMode == NM_CLIENT && invTab == 1 && openChest >= 0) netChestSync(0);
         drawFlyers(dt);
         break;
     case MODE_MAP:
@@ -792,7 +795,9 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
         if (btn(in, "Zagraj ponownie (R)", SW / 2, 190, 180) || in->pressed['R']) newGame(S.diff);
         else if (btn(in, "Menu główne", SW / 2, 220, 180) || in->pressed[K_ESC]) { mode = MODE_TITLE; tcWorldDirty = 1; }
         break; }
-    }    tooltipFlush();
+    }
+    if (openChest >= 0 && mode != MODE_INV) { if (netMode == NM_CLIENT) netChestSync(1); openChest = -1; }
+    tooltipFlush();
 }
 
 /* ---------------- Discord Rich Presence text (platform layer sends it) ---------------- */

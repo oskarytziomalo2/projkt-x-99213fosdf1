@@ -557,7 +557,7 @@ static int chestNew(int x, int y) {
 }
 static void chestBreak(int x, int y) {
     int c = chestAt(x, y); if (c < 0) return;
-    for (int i = 0; i < 18; i++) if (S.chest[c].s[i].item) addItemDur(S.chest[c].s[i].item, S.chest[c].s[i].cnt, S.chest[c].s[i].dur);
+    for (int i = 0; i < 18; i++) if (S.chest[c].s[i].item) { int left = addItemDur(S.chest[c].s[i].item, S.chest[c].s[i].cnt, S.chest[c].s[i].dur); if (left) dropItemN(S.chest[c].s[i].item, left, S.chest[c].s[i].dur, x + 0.5f, y + 0.5f); }
     S.chest[c].used = 0;
 }
 

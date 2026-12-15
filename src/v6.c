@@ -486,8 +486,9 @@ static void giveSlotLocal(const Slot *s, float x, float y) {
     if (!s->item) return;
     if (s->ench || s->lvl) {
         for (int i = 0; i < NINV; i++) if (!S.inv[i].item) { S.inv[i] = *s; popup(x, y - 0.6f, IT[s->item].name, 0xd0a0ff); sfx_play(SFX_PICKUP, 0.55f, 1); return; }
-        setMsgC("Ekwipunek pełny!", 0xff8080); return;
+        setMsgC("Ekwipunek pełny - przedmiot leży na ziemi.", 0xff8080); dropAdd(s, S.px, S.py); return;
     }
     int left = addItemDur(s->item, s->cnt, s->dur);
     if (left < s->cnt) { char b[48]; snprintf(b, 48, "+%d %s", s->cnt - left, IT[s->item].name); popup(x, y - 0.6f, b, 0xffffff); sfx_play(SFX_PICKUP, 0.55f, pv()); }
+    if (left) { setMsgC("Ekwipunek pełny - reszta leży na ziemi.", 0xff8080); dropItemN(s->item, left, s->dur, S.px, S.py); }
 }

@@ -321,10 +321,31 @@ static void netSendTiles(void) {
     uint16_t c16 = (uint16_t)cnt; memcpy(b.d + cntPos, &c16, 2);
     netToHostOrAll(&b, 1);
 }
+/* 5.9.1: one player at a time per chest - otherwise two copies of the contents existed and both could be taken */
+static uint8_t chestLock[MAXCHEST];
+static int chestLockedByOther(int c, int pid) {
+    int l = chestLock[c];
+    if (l && (l - 1 == myId || (l - 1 > 0 && l - 1 < MAXP && NP[l - 1].active)) && l - 1 != pid) return 1;
+    if (l && l - 1 != pid) chestLock[c] = 0;   /* the holder left */
+    if (pid != myId && netMode == NM_HOST && mode == MODE_INV && openChest == c) return 1;   /* the host has it open */
+    return 0;
+}
+static int chestLockedByOtherFwd(int c) { return chestLockedByOther(c, myId); }
 static void netSendChest(int pid, int c, int type) {
     WBuf b; wb_init(&b, type); wb_u16(&b, S.chest[c].x); wb_u16(&b, S.chest[c].y);
     for (int i = 0; i < 18; i++) wb_slot(&b, &S.chest[c].s[i]);
     if (type == MSG_CHESTPUT) netSendTo(0, &b, 1); else netSendTo(pid, &b, 1);
+}
+/* client: every change in an open chest goes to the host at once (close = 1 releases the chest) */
+static Slot chestSent[18];
+static void netChestSync(int close) {
+    if (netMode != NM_CLIENT || openChest < 0) return;
+    Chest *ch = &S.chest[openChest];
+    if (!close && !memcmp(chestSent, ch->s, sizeof chestSent)) return;
+    WBuf b; wb_init(&b, MSG_CHESTPUT); wb_u16(&b, ch->x); wb_u16(&b, ch->y);
+    for (int i = 0; i < 18; i++) wb_slot(&b, &ch->s[i]);
+    wb_u8(&b, close); netSendTo(0, &b, 1);
+    memcpy(chestSent, ch->s, sizeof chestSent);
 }
 static void netGive(int pid, int item, int n, float x, float y) {
     if (pid == myId || netMode != NM_HOST) { giveItem(item, n, x, y); return; }
@@ -442,6 +463,7 @@ static void netHandle(int from, int kind, int conn, uint64_t sid, const uint8_t 
         switch (type) {
         case MSG_PSTATE: { rb_u8(&r); rb_u8(&r); p->tx = rb_f32(&r); p->ty = rb_f32(&r); p->face = rb_u8(&r); p->walk = rb_u8(&r); p->held = rb_u8(&r); p->armor = rb_u8(&r); p->hp = rb_u8(&r);
             p->pflags = rb_u8(&r); p->level = rb_u8(&r); p->armorEnch = rb_u8(&r);
+            if (!isfinite(p->tx) || !isfinite(p->ty) || !inW((int)p->tx, (int)p->ty)) { p->tx = p->x; p->ty = p->y; }
             if (hypotf(p->tx - p->x, p->ty - p->y) > 8) { p->x = p->tx; p->y = p->ty; } break; }
         case MSG_TILES: {
             int cnt = rb_u16(&r);
@@ -474,9 +496,15 @@ static void netHandle(int from, int kind, int conn, uint64_t sid, const uint8_t 
             if (a == myId) { S.stat[ST_PVPKILLS]++; setMsgC("Pokonałeś gracza w PvP!", 0xffd060); sfx_play(SFX_QUEST, 0.8f, 1.2f); }
             else if (a < MAXP && NP[a].active) { WBuf w; wb_init(&w, MSG_PVPKILL); wb_u8(&w, a); netSendTo(a, &w, 1); }
             break; }
-        case MSG_CHESTREQ: { int x = rb_u16(&r), y = rb_u16(&r); int c = chestAt(x, y); if (c < 0 && inW(x, y) && isStorage(S.obj[y][x])) c = chestNew(x, y); if (c >= 0) netSendChest(from, c, MSG_CHESTDATA); break; }
+        case MSG_CHESTREQ: { int x = rb_u16(&r), y = rb_u16(&r); int c = chestAt(x, y); if (c < 0 && inW(x, y) && isStorage(S.obj[y][x])) c = chestNew(x, y); if (c < 0) break;
+            if (chestLockedByOther(c, from)) { WBuf w; wb_init(&w, MSG_CHESTBUSY); netSendTo(from, &w, 1); break; }
+            chestLock[c] = (uint8_t)(from + 1); netSendChest(from, c, MSG_CHESTDATA); break; }
         case MSG_CHESTPUT: { int x = rb_u16(&r), y = rb_u16(&r); int c = chestAt(x, y); if (c < 0) break;
-            for (int i = 0; i < 18; i++) rb_slot(&r, &S.chest[c].s[i]);
+            Slot tmp[18]; for (int i = 0; i < 18; i++) rb_slot(&r, &tmp[i]);
+            int close = r.p < r.n ? rb_u8(&r) : 1;
+            if (chestLock[c] != from + 1) break;   /* not the one who opened it: an old copy must not overwrite the chest */
+            memcpy(S.chest[c].s, tmp, sizeof tmp);
+            if (close) chestLock[c] = 0;
             break; }
         case MSG_MOBACT: {
             int act = rb_u8(&r), idx = rb_u8(&r); float x = rb_f32(&r), y = rb_f32(&r);
@@ -502,6 +530,8 @@ static void netHandle(int from, int kind, int conn, uint64_t sid, const uint8_t 
             if (!inW(x, y) || (S.obj[y][x] != O_NONE && !isSoftPlant(S.obj[y][x]))) if (!freeTileNear(x, y, &tx, &ty)) break;
             int g = graveNew(tx, ty, p->name); memcpy(S.graves[g].s, items, sizeof items); S.obj[ty][tx] = O_GRAVE; S.ohp[ty][tx] = 0;
             break; }
+        case MSG_DROPADD: dropRecvAdd(&r, from); break;
+        case MSG_DROPTAKE: dropRecvTake(&r, from); break;
         case MSG_GRAVETAKE: {
             int x = rb_u16(&r), y = rb_u16(&r), g = graveAt(x, y);
             if (g < 0) { if (inW(x, y) && S.obj[y][x] == O_GRAVE) S.obj[y][x] = O_NONE; break; }
@@ -588,26 +618,29 @@ static void netHandle(int from, int kind, int conn, uint64_t sid, const uint8_t 
             int x = rb_u16(&r), y = rb_u16(&r), g = rb_u8(&r), o = rb_u8(&r), h = rb_u16(&r);
             if (!inW(x, y) || g >= G_COUNT || o >= O_COUNT) continue;
             if (isStorage(o) && chestAt(x, y) < 0) { int c = chestNew(x, y); if (c >= 0) S.chest[c].looted = 1; }
-            if (!isStorage(o) && isStorage(S.obj[y][x])) { int c = chestAt(x, y); if (c >= 0) S.chest[c].used = 0; }
+            if (!isStorage(o) && isStorage(S.obj[y][x])) { int c = chestAt(x, y); if (c >= 0) { S.chest[c].used = 0; if (c == openChest) { openChest = -1; if (mode == MODE_INV) mode = MODE_PLAY; setMsgC("Skrzynia została zniszczona.", 0xffb060); } } }
             if (S.obj[y][x] != o && o == O_NONE && hypotf(x - S.px, y - S.py) < 16) burst(x + 0.5f, y + 0.5f, 0x8a7a5a, 6, 2);
             S.ground[y][x] = shadowG[y][x] = g; S.obj[y][x] = shadowO[y][x] = o; S.ohp[y][x] = (int16_t)h;
         }
         break; }
-    case MSG_DMG: { float a = rb_f32(&r), fx = rb_f32(&r), fy = rb_f32(&r); int eff = rb_u8(&r), att = rb_u8(&r); netAttacker = att < MAXP ? att : 255; netDamage(myId, a, fx, fy, eff); netAttacker = 255; break; }
+    case MSG_DMG: { float a = rb_f32(&r), fx = rb_f32(&r), fy = rb_f32(&r); int eff = rb_u8(&r), att = rb_u8(&r); if (!isfinite(a) || a < 0 || a > 2000 || !isfinite(fx) || !isfinite(fy)) break; netAttacker = att < MAXP ? att : 255; netDamage(myId, a, fx, fy, eff); netAttacker = 255; break; }
     case MSG_GIVE: { Slot s; memset(&s, 0, sizeof s); s.item = rb_u8(&r); s.cnt = rb_u8(&r); float x = rb_f32(&r), y = rb_f32(&r); s.dur = rb_u16(&r); s.ench = rb_u8(&r); s.lvl = rb_u8(&r);
-        if (s.item > 0 && s.item < I_COUNT) { if (!s.dur && !s.ench && !s.lvl) giveItem(s.item, s.cnt, x, y); else giveSlotLocal(&s, x, y); } break; }
+        if (s.cnt > IT[s.item].stack) s.cnt = (uint8_t)IT[s.item].stack;
+        if (s.item > 0 && s.item < I_COUNT && s.cnt) { if (!s.dur && !s.ench && !s.lvl) giveItem(s.item, s.cnt, x, y); else giveSlotLocal(&s, x, y); } break; }
     case MSG_SIGN: netRecvSign(&r, 0); break;
     case MSG_CFG: { rb_get(&r, netCfg.name, 32); netCfg.name[31] = 0; rb_get(&r, netCfg.motd, 64); netCfg.motd[63] = 0; int f = rb_u8(&r);
         netCfg.pvp = f & 1; netCfg.mapMarkers = (f >> 1) & 1; netCfg.farPlayers = (f >> 2) & 1; netCfg.keepInv = (f >> 3) & 1; netCfg.mobs = (f >> 4) & 1;
         netCfg.maxPlayers = rb_u8(&r); netHostDedicated = rb_u8(&r); break; }
-    case MSG_XP: { int xp = rb_u16(&r), fl = rb_u8(&r); applyRemoteXP(xp, fl, S.px, S.py); break; }
+    case MSG_XP: { int xp = rb_u16(&r), fl = rb_u8(&r); if (xp > 3000) xp = 3000; applyRemoteXP(xp, fl, S.px, S.py); break; }
     case MSG_PROJ: { float x = rb_f32(&r), y = rb_f32(&r), vx = rb_f32(&r), vy = rb_f32(&r); int k = rb_u8(&r); float t = rb_f32(&r);
         for (int a = 0; a < 96; a++) if (arrows[a].t <= 0) { arrows[a] = (Arrow){x, y, vx, vy, t, 0, 1, 255, k}; break; } break; }
     case MSG_PVPKILL: { S.stat[ST_PVPKILLS]++; setMsgC("Pokonałeś gracza w PvP!", 0xffd060); sfx_play(SFX_QUEST, 0.8f, 1.2f); break; }
+    case MSG_DROPS: dropRecvList(&r); break;
+    case MSG_CHESTBUSY: chestWaitX = chestWaitY = -1; setMsgC("Ktoś inny przegląda teraz tę skrzynię.", 0xffb060); break;
     case MSG_CHESTDATA: {
         int x = rb_u16(&r), y = rb_u16(&r); int c = chestAt(x, y); if (c < 0) c = chestNew(x, y); if (c < 0) break;
         for (int i = 0; i < 18; i++) rb_slot(&r, &S.chest[c].s[i]);
-        if (x == chestWaitX && y == chestWaitY) { openChest = c; openInventory(1); chestWaitX = chestWaitY = -1; }
+        if (x == chestWaitX && y == chestWaitY) { openChest = c; openInventory(1); chestWaitX = chestWaitY = -1; memcpy(chestSent, S.chest[c].s, sizeof chestSent); }
         break; }
     case MSG_CHAT: { rb_u8(&r); char t[128]; int k = 0; while (k < 127 && r.p < r.n) { t[k] = (char)rb_u8(&r); if (!t[k]) break; k++; } t[k] = 0; chatAdd(t, 0xe0e0ff); break; }
     case MSG_SLEEP: break;

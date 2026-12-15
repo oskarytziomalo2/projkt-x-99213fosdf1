@@ -39,8 +39,8 @@ static int giveItem(int item, int n, float wx, float wy) {
         if (item == I_DIAMOND) S.stat[ST_DIAMOND] += n - left;
         if (item == I_EMERALD) S.stat[ST_EMERALD] += n - left;
     }
-    if (left) setMsgC("Ekwipunek pełny!", 0xff8080);
-    return left;
+    if (left) { setMsgC("Ekwipunek pełny - reszta leży na ziemi.", 0xff8080); dropItemN(item, left, 0, S.px, S.py); }
+    return 0;
 }
 
 /* ---------------- collision ---------------- */

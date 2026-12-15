@@ -420,3 +420,117 @@ static int v11AchCond(int k) {
 
 /* host-side ticking, called with the other village keepers */
 static void v11Tick(float dt) { baseRaidTick(dt); colonyKeeper(dt); }
+
+/* ---------------- 5.9.1: items on the ground ---------------- */
+/* Full backpack -> the rest falls on the ground. Q drops the held item (Shift+Q the whole stack).
+   The host (or singleplayer) owns the list; clients get a copy twice a second and ask to pick things up. */
+#define MAXDROP 160
+typedef struct { Slot s; float x, y, age; uint16_t id; uint8_t used, pad; } Drop;
+static Drop drops[MAXDROP]; static uint16_t dropNextId = 1; static float dropSyncT;
+static void dropSpawnLocal(const Slot *s, float x, float y) {
+    if (!s->item || s->item >= I_COUNT || !s->cnt) return;
+    int k = -1; float oldest = -1;
+    for (int i = 0; i < MAXDROP; i++) { if (!drops[i].used) { k = i; break; } if (drops[i].age > oldest) { oldest = drops[i].age; k = i; } }
+    Drop *d = &drops[k]; memset(d, 0, sizeof *d);
+    d->s = *s; d->x = x + (frand() - 0.5f) * 0.4f; d->y = y + (frand() - 0.5f) * 0.3f; d->used = 1; d->id = dropNextId++; if (!dropNextId) dropNextId = 1;
+}
+static void dropAdd(const Slot *s, float x, float y) {
+    if (!s->item || !s->cnt || !isfinite(x) || !isfinite(y)) return;
+    if (netMode == NM_CLIENT) { WBuf b; wb_init(&b, MSG_DROPADD); wb_slot(&b, s); wb_f32(&b, x); wb_f32(&b, y); netSendTo(0, &b, 1); }
+    else dropSpawnLocal(s, x, y);
+}
+static void dropItemN(int item, int n, int dur, float x, float y) {
+    while (n > 0 && item) { Slot s; memset(&s, 0, sizeof s); s.item = (uint8_t)item; s.cnt = (uint8_t)(n > IT[item].stack ? IT[item].stack : n); s.dur = (uint16_t)dur; n -= s.cnt; dropAdd(&s, x, y); }
+}
+static int canFit(const Slot *s) {
+    if (s->ench || s->lvl || IT[s->item].stack <= 1) { for (int i = 0; i < NINV; i++) if (!S.inv[i].item) return 1; return 0; }
+    int room = 0;
+    for (int i = 0; i < NINV; i++) { if (!S.inv[i].item) room += IT[s->item].stack; else if (S.inv[i].item == s->item && !S.inv[i].ench && !S.inv[i].lvl) room += IT[s->item].stack - S.inv[i].cnt; }
+    return room >= s->cnt;
+}
+static void takeSlotLocal(const Slot *s) {
+    if (s->ench || s->lvl || IT[s->item].stack <= 1) { for (int i = 0; i < NINV; i++) if (!S.inv[i].item) { S.inv[i] = *s; break; } }
+    else addItemDur(s->item, s->cnt, s->dur);
+    char b[48]; snprintf(b, sizeof b, "+%d %s", s->cnt, IT[s->item].name); popup(S.px, S.py - 1.0f, b, 0xffffff); sfx_play(SFX_PICKUP, 0.55f, pv());
+}
+static void dropsTick(float dt) {
+    int host = netMode != NM_CLIENT, me = !(netMode == NM_HOST && netHostDedicatedFlag()) && mode == MODE_PLAY && playerDeadT <= 0;
+    for (int i = 0; i < MAXDROP; i++) {
+        Drop *d = &drops[i]; if (!d->used) continue;
+        d->age += dt;
+        if (host && d->age > 300) { d->used = 0; continue; }
+        if (!me || d->age < 1.2f || layerOf(d->y) != layerOf(S.py)) continue;
+        float dist = hypotf(d->x - S.px, d->y - (S.py - 0.2f));
+        if (dist > 3.0f || !canFit(&d->s)) continue;
+        if (dist > 0.8f) { float l = dist + 0.001f; d->x += (S.px - d->x) / l * dt * 5; d->y += (S.py - 0.2f - d->y) / l * dt * 5; continue; }   /* items fly to you */
+        if (host) { takeSlotLocal(&d->s); d->used = 0; }
+        else { WBuf b; wb_init(&b, MSG_DROPTAKE); wb_u16(&b, d->id); netSendTo(0, &b, 1); d->used = 0; }
+    }
+    if (netMode == NM_HOST && (dropSyncT -= dt) <= 0) {
+        dropSyncT = 0.5f;
+        WBuf b; wb_init(&b, MSG_DROPS); int n = 0; for (int i = 0; i < MAXDROP; i++) n += drops[i].used; wb_u16(&b, n);
+        for (int i = 0; i < MAXDROP; i++) if (drops[i].used) { wb_u16(&b, drops[i].id); wb_slot(&b, &drops[i].s); wb_f32(&b, drops[i].x); wb_f32(&b, drops[i].y); }
+        netBroadcast(&b, 0, -1);
+    }
+}
+/* network handlers (called from net.c) */
+static void dropRecvAdd(RBuf *r, int from) {   /* host: a client dropped something */
+    Slot s; rb_slot(r, &s); float x = rb_f32(r), y = rb_f32(r);
+    if (from <= 0 || from >= MAXP || !NP[from].active || s.item >= I_COUNT || !isfinite(x) || !isfinite(y) || hypotf(x - NP[from].x, y - NP[from].y) > 6) return;
+    if (s.cnt > IT[s.item].stack) s.cnt = (uint8_t)IT[s.item].stack;
+    dropSpawnLocal(&s, x, y);
+}
+static void dropRecvTake(RBuf *r, int from) {  /* host: a client wants to pick something up */
+    int id = rb_u16(r);
+    for (int i = 0; i < MAXDROP; i++) if (drops[i].used && drops[i].id == id) {
+        if (from <= 0 || from >= MAXP || hypotf(drops[i].x - NP[from].x, drops[i].y - NP[from].y) > 4) return;
+        netGiveSlot(from, &drops[i].s, drops[i].x, drops[i].y); drops[i].used = 0; return;
+    }
+}
+static void dropRecvList(RBuf *r) {            /* client: the host's list */
+    int n = rb_u16(r); Drop nd[MAXDROP]; memset(nd, 0, sizeof nd);
+    for (int k = 0; k < n && k < MAXDROP; k++) {
+        nd[k].id = (uint16_t)rb_u16(r); rb_slot(r, &nd[k].s); nd[k].x = rb_f32(r); nd[k].y = rb_f32(r); nd[k].used = nd[k].s.item && nd[k].s.item < I_COUNT && isfinite(nd[k].x) && isfinite(nd[k].y);
+        for (int i = 0; i < MAXDROP; i++) if (drops[i].used && drops[i].id == nd[k].id) { nd[k].age = drops[i].age; if (hypotf(drops[i].x - nd[k].x, drops[i].y - nd[k].y) < 3) { nd[k].x = drops[i].x; nd[k].y = drops[i].y; } }
+        if (nd[k].age == 0) nd[k].age = 1.3f;
+    }
+    memcpy(drops, nd, sizeof drops);
+}
+static void drawDrops(void) {
+    int icx = (int)floorf(camx), icy = (int)floorf(camy);
+    for (int i = 0; i < MAXDROP; i++) {
+        Drop *d = &drops[i]; if (!d->used || layerOf(d->y) != layerOf(S.py)) continue;
+        int sx = (int)(d->x * TS) - icx, sy = (int)(d->y * TS) - icy;
+        if (sx < -16 || sy < -24 || sx > SW + 16 || sy > SH + 16) continue;
+        int bob = (int)lroundf(sinf(gtime * 3 + d->id) * 2);
+        ellipseA(sx, sy + 2, 5, 2, 0, 80);
+        if (d->age > 280 && ((int)(gtime * 6) & 1)) continue;   /* blinks before it disappears */
+        itemIcon(d->s.item, sx - 8, sy - 14 + bob, 1);
+        if (d->s.cnt > 1) { char b[8]; snprintf(b, sizeof b, "%d", d->s.cnt); textS(b, sx + 3, sy - 4 + bob, 1, 0xffffff); }
+    }
+}
+/* Q: drop the held item (Shift: the whole stack) */
+static void dropHeld(int all) {
+    Slot *s = selSlot(); if (!s->item) return;
+    Slot o = *s; o.cnt = all ? s->cnt : 1;
+    s->cnt -= o.cnt; if (!s->cnt) memset(s, 0, sizeof *s);
+    float fx = S.face == 2 ? -1.2f : S.face == 3 ? 1.2f : 0, fy = S.face == 1 ? -1.2f : S.face == 0 ? 1.0f : 0;
+    dropAdd(&o, S.px + fx, S.py + fy); sfx_play(SFX_PLOP, 0.6f, 1.2f);
+}
+/* 5.9.1: guard against broken numbers (a corrupted network message could set them) */
+static void v11Sanity(void) {
+    if (!isfinite(S.px) || !isfinite(S.py) || !inW((int)S.px, (int)S.py)) { S.px = S.spawnX; S.py = S.spawnY; if (!inW((int)S.px, (int)S.py)) { S.px = WW / 2 + 0.5f; S.py = SURF / 2 + 0.5f; } }
+    for (int k = 0; k < NSK; k++) if (S.skill[k] < 0 || S.skill[k] > 5) S.skill[k] = S.skill[k] < 0 ? 0 : 5;
+    if (!isfinite(S.hp) || S.hp > maxHp()) S.hp = maxHp();
+    if (!isfinite(S.hunger) || S.hunger > 100) S.hunger = 100; if (!isfinite(S.thirst) || S.thirst > 100) S.thirst = 100;
+    if (S.level < 1 || S.level > 99) {
+        /* a broken level: keep a fair one and give back the skill points */
+        S.level = S.level > 99 ? 30 : 1; S.xp = 0;
+        int pts = 0; for (int l = 2; l <= S.level; l++) pts += 1 + (l % 5 == 0);
+        for (int k = 0; k < NSK; k++) S.skill[k] = 0;
+        S.skillPts = pts; setMsgC("Naprawiono uszkodzony poziom postaci - rozdaj punkty umiejętności ponownie (K).", 0xffd060);
+    }
+    if (S.skillPts < 0 || S.skillPts > 150) S.skillPts = 0;
+    if (S.xp < 0 || S.xp > 100000) S.xp = 0;
+    for (int i = 0; i < NINV; i++) if (S.inv[i].item >= I_COUNT || (S.inv[i].item && !S.inv[i].cnt)) memset(&S.inv[i], 0, sizeof S.inv[i]);
+}

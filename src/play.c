@@ -2,8 +2,10 @@
 
 static float toolMult(int tool, int *tier) {
     Slot *s = selSlot(); *tier = 0;
-    float sk = 1 + 0.15f * S.skill[SK_MINE];
-    if (s->item && IT[s->item].tool == tool) { *tier = IT[s->item].tier; return (float[]){1, 2.2f, 3.2f, 4.6f, 6.5f, 8.5f}[*tier] * (1 + 0.25f * enchOf(s, E_EFF) + 0.1f * s->lvl) * sk; }
+    float sk = 1 + 0.15f * (S.skill[SK_MINE] > 10 ? 10 : S.skill[SK_MINE]);
+    if (s->item && IT[s->item].tool == tool) { *tier = IT[s->item].tier; if (*tier > 5) *tier = 5;
+        int lv = s->lvl > 10 ? 10 : s->lvl; float m = (float[]){1, 2.2f, 3.2f, 4.6f, 6.5f, 8.5f}[*tier] * (1 + 0.25f * enchOf(s, E_EFF) + 0.1f * lv) * sk;
+        return m > 16 ? 16 : m; }
     return sk;
 }
 static void wearTool(void) {
@@ -186,7 +188,7 @@ static void finishHarvest(int x, int y) {
         else giveItem(o == O_WHEAT ? I_SEEDS : o == O_CARROTS ? I_CARROT : I_POTATO, 1, wx, wy);
         S.obj[y][x] = O_NONE; burst(wx, wy, 0xd8c040, 8, 2); sfxAt(SFX_BREAKPLANT, wx, wy, 0.8f, 1); return;
     }
-    if (isStorage(o)) chestBreak(x, y);
+    if (isStorage(o)) { if (netMode == NM_CLIENT) { int c = chestAt(x, y); if (c >= 0) S.chest[c].used = 0; if (c == openChest) openChest = -1; } else chestBreak(x, y); }
     int n = b->dmax ? irand(b->dmin, b->dmax) : 0;
     if (b->tool == T_PICK || isTree(o)) {
         Slot *ts = selSlot(); int fort = enchOf(ts, E_FORTUNE);
@@ -327,6 +329,7 @@ static void rightClick(int tx, int ty, int reach, float wx, float wy) {
         chestWaitX = tx; chestWaitY = ty; return;
     }
     if (isStorage(o)) {
+        if (netMode == NM_HOST) { int c0 = chestAt(tx, ty); if (c0 >= 0 && chestLockedByOtherFwd(c0)) { setMsgC("Ktoś inny przegląda teraz tę skrzynię.", 0xffb060); return; } }
         openChest = chestAt(tx, ty); if (openChest < 0) openChest = chestNew(tx, ty);
         if (openChest >= 0) {
             if (!S.chest[openChest].looted) { S.chest[openChest].looted = 1; int any = 0; for (int i = 0; i < 18; i++) if (S.chest[openChest].s[i].item) any = 1; if (any) { S.stat[ST_LOOT]++; sfx_play(SFX_DISCOVER, 0.7f, 1.2f); } }
@@ -716,7 +719,8 @@ static void updatePlay(Input *in, float dt) {
     if (S.creative) { S.hp = maxHp(); S.hunger = S.thirst = 100; S.temp = 80; S.toilet = 0; S.eff[EF_POISON] = S.eff[EF_BURN] = S.eff[EF_CHILL] = 0; }
     if (S.hp <= 0) { die(); return; }
     if (S.hunger > 55 && S.thirst > 55 && S.hp < MH && S.temp >= 20) S.hp = clampf(S.hp + 0.7f * dt, 0, MH);
-    if (in->pressed['Q']) {
+    if (in->pressed['Q']) dropHeld(in->down[K_SHIFT]);
+    if (in->pressed['G']) {
         if (S.toilet >= 25) {
             int tx = (int)S.px, ty = (int)S.py;
             if (S.obj[ty][tx] == O_NONE || S.obj[ty][tx] == O_GRASS || S.obj[ty][tx] == O_FLOWER) S.obj[ty][tx] = O_POO;
@@ -725,7 +729,7 @@ static void updatePlay(Input *in, float dt) {
     }
     {
         static int hintT, hintC;
-        if (S.toilet > 85 && !hintT) setMsgC("Musisz do toalety - naciśnij Q.", 0xd0b080);
+        if (S.toilet > 85 && !hintT) setMsgC("Musisz do toalety - naciśnij G.", 0xd0b080);
         if (S.temp < 25 && !hintC) setMsgC("Zimno! Ogrzej się przy ognisku.", 0xa0c8ff);
         hintT = S.toilet > 80; hintC = S.temp < 30;
     }

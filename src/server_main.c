@@ -132,7 +132,7 @@ int main(int argc, char **argv) {
     char cmd[200];
     while (!quitReq) {
         double now = nowSec(); float dt = (float)(now - last); last = now; if (dt > 0.1f) dt = 0.1f;
-        gtime += dt; netTick(dt);
+        gtime += dt; netTick(dt); dropsTick(dt);
         int any = 0; for (int i = 1; i < MAXP; i++) if (NP[i].active) any++;
         S.time += dt / DAYLEN; if (S.time >= 1) { S.time -= 1; S.day++; char b[48]; snprintf(b, sizeof b, "Nastał dzień %d.", S.day); chatAdd(b, 0xffffff); }
         iceNow = seasonOf(S.day) == 3;
