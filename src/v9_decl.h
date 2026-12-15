@@ -1,5 +1,5 @@
 /* v9 (5.3) forward declarations */
-#define GAME_VERSION "5.8.1"
+#define GAME_VERSION "5.8.2"
 static volatile int updState;            /* 0 nothing, 1 update available, 2 downloading, 3 ready -> restart, 4 failed */
 static char updVer[32]; static volatile float updProg;
 static void (*platformUpdate)(void) = 0;

@@ -1,5 +1,5 @@
 /* multiplayer shared declarations (included before gameplay code) */
-#define NET_VER 11
+#define NET_VER 12
 #define MAXP 8
 enum { NM_NONE, NM_HOST, NM_CLIENT };
 enum { PK_NONE, PK_TCP, PK_STEAM };

@@ -291,7 +291,7 @@ static void netSendMobs(void) {
         wb_u8(&b, to - from);
         for (int k = from; k < to; k++) {
             Mob *m = &S.mob[idx[k]];
-            wb_u8(&b, idx[k]); wb_u8(&b, m->type); wb_u16(&b, (int)(m->x * 64)); wb_u16(&b, (int)(m->y * 64));
+            wb_u8(&b, idx[k]); wb_u8(&b, m->type); wb_u16(&b, (int)(m->x * 16)); wb_u16(&b, (int)(m->y * 16));
             wb_u16(&b, (int)clampf(m->hp, 0, 65535)); wb_u8(&b, m->face | (m->tame << 1) | (m->hurt > 0 ? 4 : 0) | (m->burn > 0 ? 8 : 0) | (m->slow > 0 ? 16 : 0) | (m->flags & MF_RAID ? 32 : 0) | (m->flags & MF_BABY ? 64 : 0) | (m->flags & MF_PET ? 128 : 0)); wb_u8(&b, m->seed); wb_u16(&b, (int)clampf(isBoss(m->type) ? m->atk * 100 : m->atk, 0, 65535));
         }
         netBroadcast(&b, 0, -1);
@@ -558,7 +558,7 @@ static void netHandle(int from, int kind, int conn, uint64_t sid, const uint8_t 
         if (chunk == 0) memset(seen, 0, sizeof seen);
         int cnt = rb_u8(&r);
         for (int k = 0; k < cnt; k++) {
-            int idx = rb_u8(&r), type = rb_u8(&r); float x = rb_u16(&r) / 64.f, y = rb_u16(&r) / 64.f; int hp = rb_u16(&r), fl = rb_u8(&r), seed = rb_u8(&r), atk = rb_u16(&r);
+            int idx = rb_u8(&r), type = rb_u8(&r); float x = rb_u16(&r) / 16.f, y = rb_u16(&r) / 16.f; int hp = rb_u16(&r), fl = rb_u8(&r), seed = rb_u8(&r), atk = rb_u16(&r);
             if (idx >= MAXMOB || type >= M_COUNT) continue;
             Mob *m = &S.mob[idx]; seen[idx] = 1;
             if (m->type != type) { memset(m, 0, sizeof *m); m->type = type; m->x = x; m->y = y; }
