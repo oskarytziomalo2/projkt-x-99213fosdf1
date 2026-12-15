@@ -466,6 +466,7 @@ static void v9SpawnEgg(int type, float x, float y) {
 }
 static int v9RightClick(int tx, int ty, int reach, float wx, float wy) {
     Slot *s = selSlot(); int item = s->item;
+    if (v10RightClick(tx, ty, reach)) return 1;
     if (item >= I_SEGG_ZKING && item <= I_SEGG_ZOMBIE) {
         int type = SEGGT[item - I_SEGG_ZKING];
         float x = wx, y = wy; if (hypotf(x - S.px, y - S.py) > 8 || !boxFree(x, y, 0.45f, 1)) { x = S.px + 4; y = S.py; if (!boxFree(x, y, 0.45f, 1)) x = S.px - 4; }

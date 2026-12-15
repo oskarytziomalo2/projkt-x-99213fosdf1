@@ -28,6 +28,17 @@ static int v9ObjSprite(int o, int tx, int ty, int id) {
         if (ripe && gfxLevel >= 2 && ((int)(gtime * 2 + tx * 3 + ty) % 7) == 0) px(sx + 4 + (int)(hash2(tx, ty, (int)gtime) % 8), sy + 4, 0xffffff);
         return -1;
     }
+    if (o >= O_CWALL1 && o <= O_LAMPPOST) {
+        static const int OI[11] = {I_CWALL1, I_CWALL2, I_CWALL3, I_CWALL4, I_CWALL5, I_CWALL6, I_ROOF, I_STAIRS, I_SIGN, I_BANNER, I_LAMPPOST};
+        int it = OI[o - O_CWALL1], icx = (int)floorf(camx), icy = (int)floorf(camy), sx = tx * TS - icx, sy = ty * TS - icy;
+        int sid = OB[o].spr;
+        if (o == O_BANNER) { swayOff = sinf(gtime * 2 + tx) > 0.3f ? 1 : 0; swayRows = 10; }
+        sprEx(sid, sx, sy + 16 - SPRH[sid], 1, 0, itemHead(it), itemHeadD(it), 0, 0);
+        swayOff = swayRows = 0;
+        if (o == O_SIGN) v10SignText(tx, ty, sx, sy);
+        if (o == O_LAMPPOST && (isNight() || ty >= CAVE0)) { ellipseA(sx + 8, sy + 3, 5, 4, 0xffe080, 60); }
+        return -1;
+    }
     if (o == O_LEVER) return S.ohp[ty][tx] ? SPR_LEVER1 : SPR_LEVER0;
     if (o == O_SPIKETRAP) return spikeActive(tx, ty) ? SPR_SPIKETRAP : -1;
     return id;
@@ -253,6 +264,7 @@ static void ultraAtmosphere(int icx, int icy) {
 static void gfxAfterWorld(int icx, int icy) {
     ultraAtmosphere(icx, icy);
     { static float lastG; float dt = gtime - lastG; lastG = gtime; if (dt < 0 || dt > 0.1f) dt = 0.016f; drawRings(icx, icy, dt); }
+    v10DrawFx(icx, icy);
     if (S.tornT > 0 && S.py < SURF) {
         int cx = (int)(S.tornX * TS) - icx, cy = (int)(S.tornY * TS) - icy;
         if (cx > -80 && cx < SW + 80 && cy > -40 && cy < SH + 120) {

@@ -18,6 +18,7 @@
 #include "net.c"
 #include "srvcfg.c"
 #include "v9.c"
+#include "v10.c"
 #include "render.c"
 #include "v9gfx.c"
 #include "ui.c"

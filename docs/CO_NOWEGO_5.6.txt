@@ -1,0 +1,27 @@
+DEEPWILD 5.6 - CO NOWEGO
+========================
+
+MAGIA I MANA
+ - Pasek many (fioletowy) jest pod paskiem doswiadczenia. Mana sama sie odnawia.
+ - Pyl many: kociol - 1 ametyst + 2 swiecace grzyby (albo 3 swiecace grzyby + krysztal).
+ - Eliksir many (kociol: 2 pyl many + butelka) - PPM: +60 many.
+ - Krysztal many (stol: 5 pylu many + diament) - PPM: +25 do maksymalnej many (do 200).
+ - Rozdzki (LPM w kierunku myszki):
+     Rozdzka ognia   - kula ognia, podpala          (6 many)
+     Rozdzka lodu    - 3 odlamki, spowalniaja       (8 many)
+     Rozdzka blyskawic - piorun skacze po 3 wrogach (14 many)
+     Laska zycia     - leczy 30 zdrowia             (25 many)
+     Gwiezdna laska  - deszcz gwiazd                (30 many)
+
+BUDOWANIE 2.0
+ - Farby (6 kolorow) i kolorowe mury, dachowka, schody, flaga, latarnia.
+ - Znak: PPM na znaku - wpisz napis (widac go z bliska, takze u znajomych).
+ - Most: PPM na wodzie - mozna po nim chodzic. Siekiera (PPM) zabiera most.
+
+DZWIEK I KLIMAT
+ - Nowa muzyka: jaskinie, zima/snieg, morze.
+ - Nowe odglosy: kapanie wody i echo w jaskiniach, wiatr na sniegu,
+   fale i mewy nad morzem, trzask ognia przy ognisku i piecu.
+
+MINIMAPA
+ - Bez mapy minimapy nie ma. Wlacz/wylacz: klawisz J albo w pauzie.

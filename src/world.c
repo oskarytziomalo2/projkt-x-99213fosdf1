@@ -273,7 +273,7 @@ static uint32_t TEXICE[4][256];
 static int seasonOf(int day);
 static void genTextures(void) {
     const uint32_t base[G_COUNT] = {0x5aa83c, 0x3f8a34, 0xe2d08c, 0xe8c070, 0xe8eef4, 0x7c7468, 0x3a86d0, 0x2a5fa8, 0x7a5232, 0xa8743c,
-                                    0x4e5a2c, 0x1f6a28, 0xb4a650, 0x7a5a96, 0xa83040, 0x3c3644, 0xe05010, 0x2e4a34, 0x9a8a6a, 0x4a4656};
+                                    0x4e5a2c, 0x1f6a28, 0xb4a650, 0x7a5a96, 0xa83040, 0x3c3644, 0xe05010, 0x2e4a34, 0x9a8a6a, 0x4a4656, 0x8a6236};
     int season = seasonOf(S.day);
     for (int t = 0; t < G_COUNT; t++) for (int v = 0; v < 4; v++) for (int i = 0; i < 256; i++) {
         uint32_t h = hash2(i, v * 31 + t * 7, 1234);
@@ -300,6 +300,10 @@ static void genTextures(void) {
             c = bx2 ? 0x7a2030 : inner ? 0xe8c050 : ((x + y) % 6 == 0 ? 0xc04050 : 0xa83040); break; }
         case G_CAVE: if (n < 3) c = 0x332e3a; else if (n == 3) c = 0x4a4454; else if (n == 4 && (h >> 8) % 3 == 0) c = 0x2a2630; break;
         case G_CAVEMOSS: if (n < 4) c = 0x2a4030; else if (n == 4) c = 0x3e6a48; else if (n == 5) c = 0x5a8a50; break;
+        case G_BRIDGE: { int pl = y >> 2;   /* wooden planks over water */
+            c = (y & 3) == 3 ? 0x3a2414 : (pl & 1) ? 0x8a6236 : 0x9a7040;
+            if (x == 0 || x == 15) c = 0x5a3a20; if ((x == 2 || x == 13) && (y & 3) == 1) c = 0x2a1a10;
+            if (n == 5 && (y & 3) != 3) c = 0xa88050; break; }
         case G_DUNGEON: { int row = y >> 2, bx2 = (x + (row & 1) * 4) & 7;
             c = (y & 3) == 0 || bx2 == 0 ? 0x2a2834 : (n < 3 ? 0x423e4e : n == 3 ? 0x56506a : 0x4a4656);
             if (n == 5 && (h >> 8) % 4 == 0) c = 0x3a5a3a; break; }
@@ -393,7 +397,13 @@ static int loadGame(void) {
     size_t n = fread(tmp, sizeof *tmp, 1, f); fclose(f);
     int ok = n == 1 && tmp->magic == MAGIC;
     if (ok) memcpy(&S, tmp, sizeof S);
-    else if (tmp->magic == MAGIC) {
+    else if (tmp->magic == MAGIC && (f = fopen(curSave, "rb"))) {
+        /* same family, shorter file (5.3 - 5.5): read what is there, the rest stays zero */
+        fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
+        if (sz < (long)sizeof(State) && sz >= (long)offsetof(State, tornX)) { memset(&S, 0, sizeof S); ok = fread(&S, 1, sz, f) == (size_t)sz; }
+        fclose(f);
+    }
+    if (!ok && tmp->magic == MAGIC) {
         /* older 5.x layout: fewer crafted[] entries and no v9 fields */
         f = fopen(curSave, "rb"); fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
         /* old layout: [..st] st[64] [nst..stat] crafted[N] (pad to 4) [spawnX..reserved] */

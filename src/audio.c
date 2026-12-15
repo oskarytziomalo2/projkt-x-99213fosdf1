@@ -1,24 +1,27 @@
 /* Audio engine: streamed OGG music with crossfades, ambience loops, positional sound effects.
    Platform independent; the platform calls audio_render() from its audio thread. */
 #include "assets_audio.h"
+#include "assets_audio2.h"
 #define AR 44100
 
 volatile int musicMood = 0;          /* 0 menu, 1 day, 2 night, 3 boss */
 volatile int musicVol = 6, sfxVol = 8; /* 0..10 */
-volatile float ambTarget[6];         /* day, night, rain, swamp, jungle, desert */
-volatile int musicBiome = 0;         /* 0 temperate, 1 desert, 2 jungle */
+volatile float ambTarget[10];        /* day, night, rain, swamp, jungle, desert, cave, snow, sea, fire */
+volatile int musicBiome = 0;         /* 0 temperate, 1 desert, 2 jungle, 3 cave, 4 snow, 5 sea */
 
 enum { SFX_CHOP, SFX_MINE, SFX_BREAKWOOD, SFX_BREAKSTONE, SFX_BREAKPLANT, SFX_STEP_GRASS, SFX_STEP_SAND, SFX_STEP_SNOW,
        SFX_STEP_STONE, SFX_STEP_WOOD, SFX_PICKUP, SFX_CRAFT, SFX_HIT, SFX_SWING, SFX_HURT, SFX_GROAN, SFX_RATTLE, SFX_HISS,
        SFX_ROAR, SFX_GROWL, SFX_EAT, SFX_DRINK, SFX_SPLASH, SFX_PLOP, SFX_PLACE_WOOD, SFX_PLACE_STONE, SFX_CLICK, SFX_BAG,
        SFX_BOW, SFX_ARROWHIT, SFX_QUEST, SFX_TAME, SFX_DEATH, SFX_BOSSAPPEAR,
-       SFX_SLIME, SFX_FROG, SFX_THUNDER, SFX_POTION, SFX_COIN, SFX_SHEARS, SFX_DISCOVER, SFX_TRADER, SFX_BIGSPLASH, SFX_COUNT };
+       SFX_SLIME, SFX_FROG, SFX_THUNDER, SFX_POTION, SFX_COIN, SFX_SHEARS, SFX_DISCOVER, SFX_TRADER, SFX_BIGSPLASH,
+       SFX_CAST_FIRE, SFX_CAST_ICE, SFX_ZAP, SFX_HEAL, SFX_MANA, SFX_COUNT };
 static const char *SFXFILES[SFX_COUNT] = {
     "chop0,chop1,chop2", "mine0,mine1,mine2", "breakwood", "breakstone", "breakplant", "step_grass0,step_grass1",
     "step_sand0,step_sand1", "step_snow0,step_snow1", "step_stone0,step_stone1", "step_wood0,step_wood1", "pickup", "craft",
     "hit0,hit1", "swing", "hurt0,hurt1", "groan0,groan1,groan2", "rattle", "hiss", "roar", "growl", "eat", "drink", "splash",
     "plop", "place_wood", "place_stone", "click", "bag", "bow", "arrowhit", "quest", "tame", "death", "bossappear",
-    "slime0,slime1", "frog0,frog1", "thunder0,thunder1", "potion", "coin", "shears", "discover", "trader", "bigsplash"};
+    "slime0,slime1", "frog0,frog1", "thunder0,thunder1", "potion", "coin", "shears", "discover", "trader", "bigsplash",
+    "cast_fire", "cast_ice", "zap", "heal", "mana"};
 
 typedef struct { int16_t *pcm; int len; } Sample;
 static Sample SMP[96]; static int nSmp;
@@ -27,6 +30,7 @@ static int audioReady = 0;
 
 static const AudioAsset *findAsset(const char *name) {
     for (int i = 0; i < N_AUDIO_ASSETS; i++) if (!strcmp(AUDIO_ASSETS[i].name, name)) return &AUDIO_ASSETS[i];
+    for (int i = 0; i < N_AUDIO_ASSETS2; i++) if (!strcmp(AUDIO_ASSETS2[i].name, name)) return &AUDIO_ASSETS2[i];
     return 0;
 }
 
@@ -56,8 +60,8 @@ static int streamRead(Stream *s, float *out, int n) {
 }
 
 /* ---------------- music director ---------------- */
-enum { TR_MENU, TR_DAY1, TR_DAY2, TR_NIGHT, TR_BOSS, TR_DESERT, TR_JUNGLE };
-static const char *TRNAME[7] = {"m_menu", "m_day1", "m_day2", "m_night", "m_boss", "m_desert", "m_jungle"};
+enum { TR_MENU, TR_DAY1, TR_DAY2, TR_NIGHT, TR_BOSS, TR_DESERT, TR_JUNGLE, TR_CAVE, TR_SNOW, TR_SEA };
+static const char *TRNAME[10] = {"m_menu", "m_day1", "m_day2", "m_night", "m_boss", "m_desert", "m_jungle", "m_cave", "m_snow", "m_sea"};
 typedef struct { Stream st; int track, active; float gain, target, fadeRate; int loopsLeft; } MPlayer;
 static MPlayer MP[2];
 static int curMood = -1, nextDay = 0;
@@ -69,17 +73,24 @@ static void mpStart(int track, float fadeIn) {
     MPlayer *p = !MP[0].active ? &MP[0] : !MP[1].active ? &MP[1] : (MP[0].target < MP[1].target ? &MP[0] : &MP[1]);
     if (!streamOpen(&p->st, TRNAME[track], 0)) return;
     p->track = track; p->active = 1; p->gain = fadeIn > 0 ? 0 : 1; p->target = 1; p->fadeRate = fadeIn > 0 ? 1.f / fadeIn : 1000;
-    p->loopsLeft = track == TR_MENU || track == TR_BOSS ? 1000000 : (track == TR_DESERT || track == TR_JUNGLE ? 3 : 2);
+    p->loopsLeft = track == TR_MENU || track == TR_BOSS ? 1000000 : (track >= TR_DESERT ? 3 : 2);
 }
 static void mpFadeAll(float sec) { for (int i = 0; i < 2; i++) if (MP[i].active) { MP[i].target = 0; MP[i].fadeRate = 1.f / sec; } }
 static int moodTrack(int mood) {
-    if (mood == 0) return TR_MENU; if (mood == 3) return TR_BOSS; if (mood == 2) return TR_NIGHT;
+    if (mood == 0) return TR_MENU; if (mood == 3) return TR_BOSS;
+    if (musicBiome == 3) return TR_CAVE;
+    if (mood == 2) return TR_NIGHT;
+    if (musicBiome == 4) return TR_SNOW;
+    if (musicBiome == 5) return TR_SEA;
     if (musicBiome == 1) return TR_DESERT;
     if (musicBiome == 2) return TR_JUNGLE;
     int t = nextDay ? TR_DAY2 : TR_DAY1; nextDay = !nextDay; return t;
 }
 static void directorTick(int frames) {
     int mood = musicMood;
+    static int curCave = -1; int cave = musicBiome == 3;
+    if (curMood > 0 && curMood != 3 && cave != curCave && curCave >= 0) curMood = -2;   /* entering / leaving caves switches music */
+    curCave = cave;
     if (mood != curMood) {
         int wasMenu = curMood == 0; curMood = mood;
         mpFadeAll(mood == 3 ? 0.8f : 2.5f);
@@ -94,8 +105,8 @@ static void directorTick(int frames) {
 }
 
 /* ---------------- ambience ---------------- */
-static Stream AMB[6]; static float ambGain[6];
-static const char *AMBNAME[6] = {"amb_day", "amb_night", "amb_rain", "amb_swamp", "amb_jungle", "amb_desert"};
+static Stream AMB[10]; static float ambGain[10];
+static const char *AMBNAME[10] = {"amb_day", "amb_night", "amb_rain", "amb_swamp", "amb_jungle", "amb_desert", "amb_cave", "amb_snow", "amb_sea", "amb_fire"};
 
 /* ---------------- sound effects ---------------- */
 typedef struct { int smp; double pos, step; float vl, vr; int on; } SVoice;
@@ -129,7 +140,7 @@ void audio_init(void) {
             if (nSmp < 96 && decodeAll(tok, &SMP[nSmp])) grpIdx[g][grpN[g]++] = nSmp++;
         }
     }
-    for (int i = 0; i < 6; i++) streamOpen(&AMB[i], AMBNAME[i], 1);
+    for (int i = 0; i < 10; i++) streamOpen(&AMB[i], AMBNAME[i], 1);
     audioReady = 1;
 }
 
@@ -174,7 +185,7 @@ void audio_render(int16_t *out, int n) {
             if (p->target == 0 && p->gain <= 0) p->active = 0;
         }
         /* ambience */
-        for (int k = 0; k < 6; k++) {
+        for (int k = 0; k < 10; k++) {
             float tg = ambTarget[k]; if (tg < 0) tg = 0; if (tg > 1) tg = 1;
             if (ambGain[k] < 0.001f && tg < 0.001f) continue;
             streamRead(&AMB[k], abuf, m);

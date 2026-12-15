@@ -249,7 +249,7 @@ static void updateArrows(float dt) {
                 Mob *m = &S.mob[i]; if (!m->type || MI[m->type].kind == K_ALLY || MI[m->type].kind == K_VILLAGER || MI[m->type].kind == K_TRADER) continue;
                 if (hypotf(m->x - r->x, m->y - 0.3f * MI[m->type].scale - r->y) < 0.5f * MI[m->type].scale) {
                     sfxAt(SFX_ARROWHIT, r->x, r->y, 0.6f, 1.2f);
-                    if (netMode != NM_CLIENT) { netKiller = r->owner; if (r->kind == PJ_FIREARROW) m->burn = 4; if (r->kind == PJ_POISON) { m->burn = 3; m->slow = 2; } hurtMob(m, r->dmg, r->vx, r->vy); netKiller = 0; }
+                    if (netMode != NM_CLIENT) { netKiller = r->owner; if (r->kind == PJ_FIREARROW) m->burn = 4; if (r->kind == PJ_POISON) { m->burn = 3; m->slow = 2; } if (r->kind == PJ_FIRE) m->burn = 5; if (r->kind == PJ_ICE) m->slow = 3; hurtMob(m, r->dmg, r->vx, r->vy); netKiller = 0; }
                     r->t = 0; hitM = 1; break; }
             }
             /* PvP arrows (host decides) */

@@ -225,8 +225,32 @@ static void spr(int id, int x, int y) { sprEx(id, x, y, 1, 0, 0, 0, 0, 0); }
 static const uint32_t POTC[6] = {0xe83060, 0xff70c0, 0x50d8ff, 0xff8a20, 0x6a6aff, 0xffb020};
 static const uint32_t ACCC[6] = {0x40e080, 0xe03050, 0xff8020, 0xf0e040, 0xf0a0c0, 0xff5020};
 static const uint32_t SEGGC[7][2] = {{0x6a8a4a, 0xe8b020}, {0x8ac8f0, 0xffffff}, {0x4a1a5a, 0xd040a0}, {0xc82a1c, 0xf0c050}, {0x6a6a7a, 0x60e0ff}, {0x3a2a1a, 0xc02020}, {0x4a7a3a, 0x2a3a20}};
+/* 5.6 colours: dyes / coloured walls, magic items, roof, stairs, sign, banner, lamp post, bridge */
+static const uint32_t DYEC[6][2] = {{0xc03030, 0x7a1818}, {0xe8c040, 0x9a7a18}, {0x4aa040, 0x266020}, {0x3a6ad0, 0x1e3a80}, {0xe8e8e0, 0xa0a098}, {0x3a3a40, 0x16161a}};
+static int v10Color(int item, uint32_t *h, uint32_t *d) {
+    if (item >= I_DYE1 && item <= I_DYE6) { *h = DYEC[item - I_DYE1][0]; *d = DYEC[item - I_DYE1][1]; return 1; }
+    if (item >= I_CWALL1 && item <= I_CWALL6) { *h = DYEC[item - I_CWALL1][0]; *d = mixc(DYEC[item - I_CWALL1][1], 0x202020, 80); return 1; }
+    switch (item) {
+    case I_MANADUST: *h = 0x8a50e8; *d = 0xc8a0ff; return 1;
+    case I_POT_MANA: *h = 0x5a60f0; *d = 0xb0b8ff; return 1;
+    case I_MANACRYSTAL: *h = 0x9a6aff; *d = 0x5a2ab0; return 1;
+    case I_WAND_FIRE: *h = 0xff6020; *d = 0x7a4a24; return 1;
+    case I_WAND_ICE: *h = 0x9ad8ff; *d = 0x8a8aa0; return 1;
+    case I_WAND_BOLT: *h = 0xffe040; *d = 0xc8a030; return 1;
+    case I_STAFF_LIFE: *h = 0x60f080; *d = 0x8a6a3a; return 1;
+    case I_STAFF_STAR: *h = 0x60e0ff; *d = 0xd8d8f0; return 1;
+    case I_ROOF: *h = 0xb04a30; *d = 0x5a2016; return 1;
+    case I_STAIRS: *h = 0x9a9aa4; *d = 0x5a5a64; return 1;
+    case I_SIGN: *h = 0xb08a52; *d = 0x6a4a28; return 1;
+    case I_BANNER: *h = 0xc02a2a; *d = 0x6a4a28; return 1;
+    case I_LAMPPOST: *h = 0; *d = 0x3a3a44; return 1;
+    case I_BRIDGE: *h = 0x9a7040; *d = 0x6a4a28; return 1;
+    }
+    return 0;
+}
 static uint32_t itemHead(int item) {
     int t = IT[item].tier;
+    { uint32_t h, d; if (v10Color(item, &h, &d)) return h; }
     if (item >= I_SEGG_ZKING && item <= I_SEGG_ZOMBIE) return SEGGC[item - I_SEGG_ZKING][0];
     if (item == I_KINGSWORD) return 0xd060ff;
     if (item == I_DRAGONSWORD) return 0xff7020;
@@ -242,6 +266,7 @@ static uint32_t itemHead(int item) {
     return TIERC[t];
 }
 static uint32_t itemHeadD(int item) {
+    { uint32_t h, d; if (v10Color(item, &h, &d)) return d; }
     if (item >= I_SEGG_ZKING && item <= I_SEGG_ZOMBIE) return SEGGC[item - I_SEGG_ZKING][1];
     if (item == I_KINGSWORD) return 0xf8d848;
     if (item == I_DRAGONSWORD) return 0x8a1a10;

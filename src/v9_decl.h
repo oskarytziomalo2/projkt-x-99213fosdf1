@@ -1,5 +1,5 @@
 /* v9 (5.3) forward declarations */
-#define GAME_VERSION "5.5.0"
+#define GAME_VERSION "5.6.0"
 static volatile int updState;            /* 0 nothing, 1 update available, 2 downloading, 3 ready -> restart, 4 failed */
 static char updVer[32]; static volatile float updProg;
 static void (*platformUpdate)(void) = 0;
@@ -42,3 +42,14 @@ static void drawProjectileHD(int kind, int sx, int sy, float vx, float vy, float
 static uint32_t bossColor(int t);
 static void drawRings(int icx, int icy, float dt);
 static void v9SpawnEgg(int type, float x, float y);
+static void v10SignText(int tx, int ty, int sx, int sy);
+/* 5.6 */
+static int v10RightClick(int tx, int ty, int reach);
+static void v10Cast(float wx, float wy);
+static void v10Tick(float dt);
+static void v10DrawFx(int icx, int icy);
+static int v10SignEditor(Input *in);
+static void netRecvSign(RBuf *r, int from);
+static void textEdit(Input *in, char *buf, int max, int ipOnly);
+static int maxMana(void);
+static int minimapOn = 1;

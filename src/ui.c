@@ -568,13 +568,14 @@ static void drawNetWait(Input *in) {
 /* ---------------- settings / music ---------------- */
 #define SETFILE "minesurvival_settings.txt"
 static int volBeforeMute = 6;
-static void saveSettings(void) { FILE *f = fopen(SETFILE, "w"); if (f) { fprintf(f, "muzyka %d\ndzwieki %d\nkoszulka %d\nwlosy %d\nskora %d\ngrafika %d\npelny_ekran %d\n", musicVol, sfxVol, skinShirt, skinHair, skinSkin, gfxLevel, fullscreenPref); fclose(f); } }
+static void saveSettings(void) { FILE *f = fopen(SETFILE, "w"); if (f) { fprintf(f, "muzyka %d\ndzwieki %d\nkoszulka %d\nwlosy %d\nskora %d\ngrafika %d\npelny_ekran %d\nminimapa %d\n", musicVol, sfxVol, skinShirt, skinHair, skinSkin, gfxLevel, fullscreenPref, minimapOn); fclose(f); } }
 static void loadSettings(void) {
     FILE *f = fopen(SETFILE, "r"); int v;
     if (f) { if (fscanf(f, " muzyka %d", &v) == 1 && v >= 0 && v <= 10) musicVol = v; if (fscanf(f, " dzwieki %d", &v) == 1 && v >= 0 && v <= 10) sfxVol = v;
         if (fscanf(f, " koszulka %d", &v) == 1 && v >= 0 && v < 10) skinShirt = v; if (fscanf(f, " wlosy %d", &v) == 1 && v >= 0 && v < 8) skinHair = v; if (fscanf(f, " skora %d", &v) == 1 && v >= 0 && v < 4) skinSkin = v;
         if (fscanf(f, " grafika %d", &v) == 1 && v >= 0 && v <= 3) gfxLevel = v;
         if (fscanf(f, " pelny_ekran %d", &v) == 1 && v >= 0 && v <= 1) fullscreenPref = v;
+        if (fscanf(f, " minimapa %d", &v) == 1 && v >= 0 && v <= 1) minimapOn = v;
         fclose(f); }
 }
 static void cycleSfx(void) { sfxVol = sfxVol >= 10 ? 0 : sfxVol + 2; if (sfxVol > 10) sfxVol = 10; saveSettings(); sfx_play(SFX_PICKUP, 0.8f, 1); }
@@ -591,8 +592,8 @@ static void updateMusicMood(void) {
     else if (anyBoss() || S.raidOn) m = 3;
     else if (isNight()) m = 2;
     musicMood = m;
-    if (m == 0) { for (int k = 0; k < 6; k++) ambTarget[k] = 0; ambTarget[0] = 0.5f; }
-    if (mode == MODE_DEAD) { for (int k = 0; k < 6; k++) ambTarget[k] = 0; }
+    if (m == 0) { for (int k = 0; k < 10; k++) ambTarget[k] = 0; ambTarget[0] = 0.5f; }
+    if (mode == MODE_DEAD) { for (int k = 0; k < 10; k++) ambTarget[k] = 0; }
 }
 
 /* ---------------- main entry points ---------------- */
@@ -660,6 +661,14 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
         else if (btn(in, "Wróć", SW / 2, 224, 290) || in->pressed[K_ESC]) mode = MODE_TITLE;
         break;
     case MODE_PLAY:
+        if (signEditIdx >= 0) {
+            Input z; memset(&z, 0, sizeof z); z.mx = in->mx; z.my = in->my;
+            updatePlay(&z, dt);
+            drawWorld(); drawAmbientFx(); applyLighting(); drawFireflies(); drawWeather(); drawRemoteTags();
+            if (mode == MODE_PLAY) drawHUD(in);
+            v10SignEditor(in);
+            break;
+        }
         if (chatOpen) {
             textEdit(in, chatBuf, sizeof chatBuf, 0);
             if (in->pressed[K_ENTER]) { if (chatBuf[0]) netChatSend(chatBuf); chatBuf[0] = 0; chatOpen = 0; }
@@ -678,6 +687,7 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
         if (playerDeadT <= 0 && in->pressed['C']) { openInventory(0); break; }
         if (in->pressed['M']) { if (countItem(I_MAP) > 0) mode = MODE_MAP; else setMsgC("Nie masz mapy! Jedyna mapa świata leży w skrzyni w jednej z budowli.", 0xffb080); break; }
         if (in->pressed[K_F1]) { prevMode = MODE_PLAY; mode = MODE_HELP; break; }
+        if (in->pressed['J']) { minimapOn = !minimapOn; saveSettings(); setMsg(minimapOn ? "Minimapa włączona (J)" : "Minimapa wyłączona (J)"); }
         if (in->pressed[K_F5]) { saveGame(); setMsg("Gra zapisana."); }
         updatePlay(in, dt);
         drawWorld(); drawAmbientFx(); applyLighting(); drawFireflies(); drawWeather(); drawRemoteTags();
@@ -722,7 +732,8 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
                 if (btn(in, S.pvp ? "PvP: WŁĄCZONE" : "PvP: wyłączone", SW / 2, y, 236)) { S.pvp = !S.pvp; broadcastChat(S.pvp ? "Gospodarz włączył PvP - gracze mogą się atakować!" : "Gospodarz wyłączył PvP.", S.pvp ? 0xff8060 : 0x90ff90); } y += 26;
             } else { textC(S.pvp ? "PvP jest włączone przez gospodarza" : "PvP wyłączone", SW / 2, y - 4, 1, S.pvp ? 0xff8060 : 0xa0c0a0); y += 18; }
             if (btn(in, "Wróć do gry", SW / 2, y, 236) || in->pressed[K_ESC]) mode = MODE_PLAY; y += 26;
-            if (btn(in, "Wygląd postaci", SW / 2, y, 236)) { skinPrev = MODE_PAUSE; mode = MODE_SKIN; break; } y += 26;
+            if (btn(in, "Wygląd postaci", SW / 2 - 60, y, 116)) { skinPrev = MODE_PAUSE; mode = MODE_SKIN; break; }
+            if (btn(in, minimapOn ? "Minimapa: wł." : "Minimapa: wył.", SW / 2 + 60, y, 116)) { minimapOn = !minimapOn; saveSettings(); } y += 26;
             if (btn(in, volLabel(), SW / 2 - 60, y, 116)) cycleVolume();
             if (btn(in, sfxLabel(), SW / 2 + 60, y, 116)) cycleSfx(); y += 26;
             if (btn(in, gfxLabel(), SW / 2 - 60, y, 116)) cycleGfx();
@@ -740,7 +751,8 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
         else if (btn(in, "Zapisz grę", SW / 2, 112, 236)) { saveGame(); setMsg("Gra zapisana."); mode = MODE_PLAY; }
         else if (btn(in, "Osiągnięcia i statystyki", SW / 2, 140, 236)) { openInventory(4); }
         else if (btn(in, "Wygląd postaci", SW / 2, 168, 236)) { skinPrev = MODE_PAUSE; mode = MODE_SKIN; }
-        else if (btn(in, "Jak grać", SW / 2, 196, 236)) { prevMode = MODE_PAUSE; mode = MODE_HELP; }
+        else if (btn(in, "Jak grać", SW / 2 - 60, 196, 116)) { prevMode = MODE_PAUSE; mode = MODE_HELP; }
+        else if (btn(in, minimapOn ? "Minimapa: wł." : "Minimapa: wył.", SW / 2 + 60, 196, 116)) { minimapOn = !minimapOn; saveSettings(); }
         else if (btn(in, volLabel(), SW / 2 - 60, 224, 116)) cycleVolume();
         else if (btn(in, sfxLabel(), SW / 2 + 60, 224, 116)) cycleSfx();
         else if (btn(in, gfxLabel(), SW / 2 - 60, 252, 116)) cycleGfx();

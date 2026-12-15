@@ -503,6 +503,7 @@ static void drawHUD(Input *in) {
         int need = xpNeed(S.level < 1 ? 1 : S.level);
         rect(54, 82, 64, 6, 0x101010); rect(55, 83, (int)(62 * clampf(S.xp / (float)need, 0, 1)), 4, 0x60d040);
         if (S.skillPts > 0 && ((int)(gtime * 2) & 1)) text("+K", 102, 70, 0xffe040);
+        { int mm = maxMana(); rect(8, 90, 110, 4, 0x101018); rect(9, 91, (int)(108 * clampf(S.mana / mm, 0, 1)), 2, 0x7a70ff); if (IT[selSlot()->item].tool == T_WAND) { char mb[24]; snprintf(mb, sizeof mb, "Mana %d/%d", (int)S.mana, mm); text(mb, 128, 86, 0xa0a0ff); } }
     }
     /* quest */
     {
@@ -542,9 +543,9 @@ static void drawHUD(Input *in) {
     rect(SW - 106 + (int)(96 * S.time) - 1, 21, 3, 11, 0xffffff);
     if (S.rain && S.py < SURF) textR(biomeAtPlayer() == G_SNOW || seasonOf(S.day) == 3 ? "Śnieg" : S.storm ? "Burza" : "Deszcz", SW - 8, 33, 0xa0c8ff);
     /* minimap (needs the map item) */
-    if (countItem(I_MAP) > 0) drawMinimap(SW - 74, 56, 34);
-    else { panel(SW - 76, 54, 72, 72, 0x2a2620); textC("Brak mapy", SW - 40, 78, 1, 0x908870); textC("(szukaj w", SW - 40, 92, 1, 0x706858); textC("budowlach)", SW - 40, 104, 1, 0x706858); }
-    textR(GNAME[biomeAtPlayer()], SW - 6, 130, 0xd0d0c0);
+    int mmShown = countItem(I_MAP) > 0 && minimapOn;
+    if (mmShown) drawMinimap(SW - 74, 56, 34);
+    textR(GNAME[biomeAtPlayer()], SW - 6, mmShown ? 130 : 52, 0xd0d0c0);
     /* boss bar */
     int bossSeen = 0;
     for (int i = 0; i < MAXMOB; i++) if (S.mob[i].type && isBoss(S.mob[i].type)) {

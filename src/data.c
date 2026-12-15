@@ -2,10 +2,10 @@
 
 /* ---------------- ground ---------------- */
 enum { G_GRASS, G_FOREST, G_SAND, G_DESERT, G_SNOW, G_STONE, G_WATER, G_DEEP, G_FARM, G_FLOOR,
-       G_SWAMP, G_JUNGLE, G_SAVANNA, G_MYCEL, G_CARPET, G_CAVE, G_LAVA, G_CAVEMOSS, G_PATH, G_DUNGEON, G_COUNT };
-static const int GLAYER[G_COUNT] = {4, 4, 2, 2, 5, 3, 1, 0, 9, 9, 3, 5, 4, 5, 9, 3, 1, 4, 9, 9};
+       G_SWAMP, G_JUNGLE, G_SAVANNA, G_MYCEL, G_CARPET, G_CAVE, G_LAVA, G_CAVEMOSS, G_PATH, G_DUNGEON, G_BRIDGE, G_COUNT };
+static const int GLAYER[G_COUNT] = {4, 4, 2, 2, 5, 3, 1, 0, 9, 9, 3, 5, 4, 5, 9, 3, 1, 4, 9, 9, 9};
 static const char *GNAME[G_COUNT] = {"Łąka", "Las", "Plaża", "Pustynia", "Tajga", "Góry", "Woda", "Głęboka woda", "Pole", "Podłoga",
-                                     "Bagno", "Dżungla", "Sawanna", "Grzybowy las", "Dywan", "Jaskinia", "Lawa", "Mszysta jaskinia", "Ścieżka", "Loch"};
+                                     "Bagno", "Dżungla", "Sawanna", "Grzybowy las", "Dywan", "Jaskinia", "Lawa", "Mszysta jaskinia", "Ścieżka", "Loch", "Most"};
 
 /* ---------------- objects ---------------- */
 enum { O_NONE, O_TREE, O_PINE, O_BIRCH, O_ACACIA, O_PALM, O_JUNGLETREE, O_WILLOW, O_BIGSHROOM, O_CACTUS, O_BAMBOO,
@@ -18,7 +18,8 @@ enum { O_NONE, O_TREE, O_PINE, O_BIRCH, O_ACACIA, O_PALM, O_JUNGLETREE, O_WILLOW
        O_CAVEROCK, O_STALAG, O_CAVEDOWN, O_CAVEUP, O_RUBY, O_AMETHYST, O_OBSIDIAN, O_WEB, O_ENCHANT, O_HAY,
        O_BOOKSHELF, O_SOFA, O_WARDROBE, O_PLANTPOT, O_PAINTING, O_FIREPLACE, O_BARREL, O_CANDLE, O_NIGHTSTAND, O_CLOCK,
        O_DWALL, O_DCRACK, O_LEVER, O_VAULTDOOR, O_SPIKETRAP, O_ARROWTRAP, O_URN, O_APPLETREE, O_CHERRYTREE, O_GRAPEVINE,
-       O_GREENHOUSE, O_AQUARIUM, O_STOVE, O_METEOR, O_WRECK, O_MAST, O_COUNT };
+       O_GREENHOUSE, O_AQUARIUM, O_STOVE, O_METEOR, O_WRECK, O_MAST,
+       O_CWALL1, O_CWALL2, O_CWALL3, O_CWALL4, O_CWALL5, O_CWALL6, O_ROOF, O_STAIRS, O_SIGN, O_BANNER, O_LAMPPOST, O_COUNT };
 
 /* ---------------- items ---------------- */
 enum { I_NONE,
@@ -44,9 +45,12 @@ enum { I_NONE,
        I_CHERRY, I_GRAPES, I_APPLESAP, I_CHERRYSAP, I_GRAPESEED, I_GREENHOUSE, I_SALMON, I_GOLDFISH, I_PUFFER, I_LEGENDFISH,
        I_SEACHEST, I_ROD2, I_ROD3, I_WORM, I_AQUARIUM, I_STOVE, I_FISHSOUP, I_PIZZA, I_APPLEPIE, I_CHERRYPIE, I_FRUITSALAD,
        I_GRAPEJUICE, I_SUSHI, I_STARMETAL, I_STARSWORD, I_SHIP, I_TREASUREMAP,
-       I_SEGG_ZKING, I_SEGG_ICE, I_SEGG_SPIDER, I_SEGG_DRAGON, I_SEGG_WARDEN, I_SEGG_PIRATE, I_SEGG_ZOMBIE, I_COUNT };
+       I_SEGG_ZKING, I_SEGG_ICE, I_SEGG_SPIDER, I_SEGG_DRAGON, I_SEGG_WARDEN, I_SEGG_PIRATE, I_SEGG_ZOMBIE,
+       I_MANADUST, I_POT_MANA, I_MANACRYSTAL, I_WAND_FIRE, I_WAND_ICE, I_WAND_BOLT, I_STAFF_LIFE, I_STAFF_STAR,
+       I_DYE1, I_DYE2, I_DYE3, I_DYE4, I_DYE5, I_DYE6, I_CWALL1, I_CWALL2, I_CWALL3, I_CWALL4, I_CWALL5, I_CWALL6,
+       I_ROOF, I_STAIRS, I_SIGN, I_BANNER, I_LAMPPOST, I_BRIDGE, I_COUNT };
 
-enum { T_NONE, T_PICK, T_AXE, T_SWORD, T_HOE, T_ROD, T_BOW, T_ARMOR, T_SHOVEL, T_SHEARS, T_SPEAR, T_ACC, T_POTION, T_BUCKET };
+enum { T_NONE, T_PICK, T_AXE, T_SWORD, T_HOE, T_ROD, T_BOW, T_ARMOR, T_SHOVEL, T_SHEARS, T_SPEAR, T_ACC, T_POTION, T_BUCKET, T_WAND };
 #define PL_FLOOR 100
 #define PL_GOLEM 101
 #define PL_SEED 102
@@ -253,6 +257,32 @@ static const ItemInfo IT[I_COUNT] = {
     {"Jajo: Strażnik Lochu", "Tryb kreatywny. PPM - przywołuje mini-bossa.", SPR_I_SPAWNEGG, 20, 0, 0, 0, 0, 0, 0},
     {"Jajo: Pirat", "Tryb kreatywny. PPM - przywołuje pirata.", SPR_I_SPAWNEGG, 20, 0, 0, 0, 0, 0, 0},
     {"Jajo: Zombie", "Tryb kreatywny. PPM - przywołuje zombie.", SPR_I_SPAWNEGG, 20, 0, 0, 0, 0, 0, 0},
+    {"Pył many", "Magiczny pył. Z niego robisz eliksiry many i różdżki.", SPR_I_MANADUST, 99, 0, 0, 0, 0, 0, 0},
+    {"Eliksir many", "Przywraca 60 many.", SPR_I_DYE, 20, 0, 0, 0, 0, 0, 0},
+    {"Kryształ many", "PPM - na stałe +25 do maksymalnej many (do 6 razy).", SPR_I_MANACRYSTAL, 20, 0, 0, 0, 0, 0, 0},
+    {"Różdżka ognia", "LPM - kula ognia (6 many). Podpala.", SPR_I_WAND, 1, T_WAND, 2, 0, 0, 0, 0},
+    {"Różdżka lodu", "LPM - 3 lodowe odłamki (8 many). Spowalniają.", SPR_I_WAND, 1, T_WAND, 2, 0, 0, 0, 0},
+    {"Różdżka błyskawic", "LPM - piorun skacze po 3 wrogach (14 many).", SPR_I_WAND, 1, T_WAND, 3, 0, 0, 0, 0},
+    {"Laska życia", "LPM - leczy 30 zdrowia (25 many).", SPR_I_STAFF, 1, T_WAND, 3, 0, 0, 0, 0},
+    {"Gwiezdna laska", "LPM - deszcz gwiazd na wrogów (30 many).", SPR_I_STAFF, 1, T_WAND, 5, 0, 0, 0, 0},
+    {"Farba czerwona", "Do kolorowych murów.", SPR_I_DYE, 99, 0, 0, 0, 0, 0, 0},
+    {"Farba żółta", "Do kolorowych murów.", SPR_I_DYE, 99, 0, 0, 0, 0, 0, 0},
+    {"Farba zielona", "Do kolorowych murów.", SPR_I_DYE, 99, 0, 0, 0, 0, 0, 0},
+    {"Farba niebieska", "Do kolorowych murów.", SPR_I_DYE, 99, 0, 0, 0, 0, 0, 0},
+    {"Farba biała", "Do kolorowych murów.", SPR_I_DYE, 99, 0, 0, 0, 0, 0, 0},
+    {"Farba czarna", "Do kolorowych murów.", SPR_I_DYE, 99, 0, 0, 0, 0, 0, 0},
+    {"Mur czerwony", "Kolorowa ściana z cegieł.", SPR_CWALL, 99, 0, 0, O_CWALL1, 0, 0, 0},
+    {"Mur żółty", "Kolorowa ściana z cegieł.", SPR_CWALL, 99, 0, 0, O_CWALL2, 0, 0, 0},
+    {"Mur zielony", "Kolorowa ściana z cegieł.", SPR_CWALL, 99, 0, 0, O_CWALL3, 0, 0, 0},
+    {"Mur niebieski", "Kolorowa ściana z cegieł.", SPR_CWALL, 99, 0, 0, O_CWALL4, 0, 0, 0},
+    {"Mur biały", "Kolorowa ściana z cegieł.", SPR_CWALL, 99, 0, 0, O_CWALL5, 0, 0, 0},
+    {"Mur czarny", "Kolorowa ściana z cegieł.", SPR_CWALL, 99, 0, 0, O_CWALL6, 0, 0, 0},
+    {"Dachówka", "Ładny dach do domu.", SPR_ROOF, 99, 0, 0, O_ROOF, 0, 0, 0},
+    {"Schody", "Ozdobne schody - można po nich chodzić.", SPR_STAIRS, 99, 0, 0, O_STAIRS, 0, 0, 0},
+    {"Znak", "PPM na znaku - wpisz własny napis.", SPR_SIGN, 20, 0, 0, O_SIGN, 0, 0, 0},
+    {"Flaga", "Ozdobna flaga.", SPR_BANNER, 20, 0, 0, O_BANNER, 0, 0, 0},
+    {"Latarnia", "Wysoka lampa na ulice i ogrody.", SPR_LAMPPOST, 20, 0, 0, O_LAMPPOST, 0, 0, 0},
+    {"Most", "Połóż na wodzie - można po nim chodzić.", SPR_I_BRIDGE, 99, 0, 0, 0, 0, 0, 0},
 };
 
 static int isPotion(int it) { return it >= I_POT_HEAL && it <= I_POT_WARM; }
@@ -389,6 +419,17 @@ static const ObjInfo OB[O_COUNT] = {
  {"Meteoryt",       SPR_METEOR,     6.0f,T_PICK,3, I_STARMETAL, 2, 4, I_STONE,  100, 0,         0, O_NONE, 1, 1, 0,   0, 2.5f},
  {"Wrak",           SPR_WRECK,      1.0f,T_AXE, 0, I_WOOD,      1, 3, 0,          0, 0,         0, O_NONE, 0, 0, 0,   0, 0},
  {"Maszt",          SPR_MAST,       3.0f,T_AXE, 0, I_WOOD,      3, 6, I_WOOL,    50, 0,         0, O_NONE, 1, 1, 0,   0, 0},
+ {"Mur czerwony", SPR_CWALL, 3.0f,T_PICK,1, I_CWALL1, 1, 1, 0, 0, 0, 0, O_NONE, 1, 1, 1, 200, 0},
+ {"Mur żółty", SPR_CWALL, 3.0f,T_PICK,1, I_CWALL2, 1, 1, 0, 0, 0, 0, O_NONE, 1, 1, 1, 200, 0},
+ {"Mur zielony", SPR_CWALL, 3.0f,T_PICK,1, I_CWALL3, 1, 1, 0, 0, 0, 0, O_NONE, 1, 1, 1, 200, 0},
+ {"Mur niebieski", SPR_CWALL, 3.0f,T_PICK,1, I_CWALL4, 1, 1, 0, 0, 0, 0, O_NONE, 1, 1, 1, 200, 0},
+ {"Mur biały", SPR_CWALL, 3.0f,T_PICK,1, I_CWALL5, 1, 1, 0, 0, 0, 0, O_NONE, 1, 1, 1, 200, 0},
+ {"Mur czarny", SPR_CWALL, 3.0f,T_PICK,1, I_CWALL6, 1, 1, 0, 0, 0, 0, O_NONE, 1, 1, 1, 200, 0},
+ {"Dachówka",       SPR_ROOF,       2.5f,T_PICK,1, I_ROOF,      1, 1, 0, 0, 0, 0, O_NONE, 1, 1, 1, 180, 0},
+ {"Schody",         SPR_STAIRS,     2.0f,T_PICK,1, I_STAIRS,    1, 1, 0, 0, 0, 0, O_NONE, 0, 0, 0,   0, 0},
+ {"Znak",           SPR_SIGN,       0.8f,T_AXE, 0, I_SIGN,      1, 1, 0, 0, 0, 0, O_NONE, 0, 1, 0,   0, 0},
+ {"Flaga",          SPR_BANNER,     0.8f,0,     0, I_BANNER,    1, 1, 0, 0, 0, 0, O_NONE, 0, 1, 0,   0, 0},
+ {"Latarnia",       SPR_LAMPPOST,   1.5f,T_PICK,0, I_LAMPPOST,  1, 1, 0, 0, 0, 0, O_NONE, 1, 1, 0,   0, 7.5f},
 };
 static int isStorage(int o) { return o == O_CHEST || o == O_WARDROBE || o == O_BARREL; }
 static int isTree(int o) { return o >= O_TREE && o <= O_WILLOW; }
@@ -465,6 +506,33 @@ static const Recipe RC[] = {
     {I_FRUITSALAD,1,ST_STOVE, C_FOOD, 1.0f, {{I_APPLE, 1}, {I_CHERRY, 3}, {I_GRAPES, 3}}},
     {I_GRAPEJUICE,1,ST_STOVE, C_FOOD, 1.0f, {{I_GRAPES, 5}, {I_BOTTLE, 1}}},
     {I_SUSHI,   2, ST_STOVE, C_FOOD, 1.0f, {{I_SALMON, 1}, {I_WHEAT, 1}}},
+    {I_MANADUST, 3, ST_CAULDRON, C_MAGIC, 1.0f, {{I_AMETHYST, 1}, {I_SHROOMG, 2}}},
+    {I_MANADUST, 1, ST_CAULDRON, C_MAGIC, 1.0f, {{I_SHROOMG, 3}, {I_CRYSTAL, 1}}},
+    {I_POT_MANA, 1, ST_CAULDRON, C_MAGIC, 1.2f, {{I_MANADUST, 2}, {I_BOTTLE, 1}}},
+    {I_MANACRYSTAL, 1, ST_BENCH, C_MAGIC, 2.0f, {{I_MANADUST, 5}, {I_DIAMOND, 1}}},
+    {I_WAND_FIRE, 1, ST_BENCH, C_MAGIC, 1.5f, {{I_WOOD, 2}, {I_MANADUST, 4}, {I_COAL, 3}}},
+    {I_WAND_ICE, 1, ST_BENCH, C_MAGIC, 1.5f, {{I_WOOD, 2}, {I_MANADUST, 4}, {I_ICE, 4}}},
+    {I_WAND_BOLT, 1, ST_BENCH, C_MAGIC, 2.0f, {{I_GOLD, 3}, {I_MANADUST, 6}, {I_AMETHYST, 2}}},
+    {I_STAFF_LIFE, 1, ST_BENCH, C_MAGIC, 2.0f, {{I_WOOD, 3}, {I_MANADUST, 8}, {I_GOLD, 2}, {I_POT_HEAL, 1}}},
+    {I_STAFF_STAR, 1, ST_BENCH, C_MAGIC, 2.5f, {{I_STARMETAL, 3}, {I_MANADUST, 10}, {I_DIAMOND, 2}}},
+    {I_DYE1, 2, ST_HAND, C_MAT, 0.5f, {{I_BERRY, 2}}},
+    {I_DYE2, 2, ST_HAND, C_MAT, 0.5f, {{I_BANANA, 1}}},
+    {I_DYE3, 2, ST_HAND, C_MAT, 0.5f, {{I_CACTUSF, 1}}},
+    {I_DYE4, 2, ST_HAND, C_MAT, 0.5f, {{I_ICE, 2}}},
+    {I_DYE5, 2, ST_HAND, C_MAT, 0.5f, {{I_SHELL, 2}}},
+    {I_DYE6, 2, ST_HAND, C_MAT, 0.5f, {{I_COAL, 2}}},
+    {I_CWALL1, 4, ST_BENCH, C_BUILD, 0.8f, {{I_STONE, 4}, {I_DYE1, 1}}},
+    {I_CWALL2, 4, ST_BENCH, C_BUILD, 0.8f, {{I_STONE, 4}, {I_DYE2, 1}}},
+    {I_CWALL3, 4, ST_BENCH, C_BUILD, 0.8f, {{I_STONE, 4}, {I_DYE3, 1}}},
+    {I_CWALL4, 4, ST_BENCH, C_BUILD, 0.8f, {{I_STONE, 4}, {I_DYE4, 1}}},
+    {I_CWALL5, 4, ST_BENCH, C_BUILD, 0.8f, {{I_STONE, 4}, {I_DYE5, 1}}},
+    {I_CWALL6, 4, ST_BENCH, C_BUILD, 0.8f, {{I_STONE, 4}, {I_DYE6, 1}}},
+    {I_ROOF, 4, ST_BENCH, C_BUILD, 0.8f, {{I_BRICK, 3}, {I_CLAY, 1}}},
+    {I_STAIRS, 2, ST_HAND, C_BUILD, 0.6f, {{I_STONE, 3}}},
+    {I_SIGN, 1, ST_HAND, C_FURN, 0.6f, {{I_WOOD, 3}}},
+    {I_BANNER, 1, ST_HAND, C_FURN, 0.6f, {{I_WOOL, 3}, {I_WOOD, 1}}},
+    {I_LAMPPOST, 1, ST_BENCH, C_HOME, 1.2f, {{I_IRON, 2}, {I_TORCH, 2}, {I_GLASS, 1}}},
+    {I_BRIDGE, 4, ST_BENCH, C_BUILD, 1.0f, {{I_WOOD, 4}, {I_FIBER, 2}}},
     {I_BOOKSHELF,1,ST_BENCH, C_FURN, 1.2f, {{I_WOOD, 6}, {I_LEATHER, 2}, {I_FIBER, 2}}},
     {I_SOFA,    1, ST_BENCH, C_FURN, 1.2f, {{I_WOOD, 4}, {I_WOOL, 4}}},
     {I_WARDROBE,1, ST_BENCH, C_FURN, 1.4f, {{I_WOOD, 10}, {I_IRON, 1}}},
@@ -651,5 +719,9 @@ typedef struct {
     float tornX, tornY, tornVX, tornVY, tornT, meteorCd;
     int treasureX, treasureY, hasTreasure, v9done;
     int reserved2[24];
+    /* 5.6 - zero in older saves */
+    float mana; int manaCrystals;
+    struct { int16_t x, y; char t[28]; } signs[48];
+    int reserved3[32];
 } State;
 static State S;

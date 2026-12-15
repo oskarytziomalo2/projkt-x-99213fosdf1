@@ -123,8 +123,9 @@ static int creativeCat(int it) {
     const ItemInfo *I = &IT[it]; int t = I->tool, pl = I->place;
     if ((it >= I_SEGG_ZKING && it <= I_SEGG_ZOMBIE) || it == I_EGG || it == I_SPIDEREGG || it == I_DRAGONEGG || it == I_TOTEMICE || it == I_BAIT ||
         it == I_ICECORE || it == I_QUEENEYE || it == I_DRAGONSCALE || it == I_CROWN || it == I_GOLEMCORE || it == I_ALTAR || it == I_CRYSTAL) return CC_BOSS;
-    if (t == T_POTION || isPotion(it) || it == I_BANDAGE || it == I_MEDKIT) return CC_POT;
-    if (t == T_SWORD || t == T_SPEAR || t == T_BOW || it == I_ARROW) return CC_WEAP;
+    if (t == T_POTION || isPotion(it) || it == I_BANDAGE || it == I_MEDKIT || it == I_POT_MANA || it == I_MANADUST || it == I_MANACRYSTAL) return CC_POT;
+    if (t == T_SWORD || t == T_SPEAR || t == T_BOW || t == T_WAND || it == I_ARROW) return CC_WEAP;
+    if (it == I_BRIDGE || it == I_STAIRS) return CC_BUILD;
     if (t == T_ARMOR || t == T_ACC || it == I_SKIN_E || it == I_SKIN_F) return CC_ARMOR;
     if (t == T_PICK || t == T_AXE || t == T_HOE || t == T_ROD || t == T_SHOVEL || t == T_SHEARS || t == T_BUCKET || it == I_MAP || it == I_BOAT || it == I_SHIP ||
         it == I_SADDLE || it == I_TREASUREMAP || it == I_WORM || it == I_LANTERN || it == I_SEACHEST) return CC_TOOLS;

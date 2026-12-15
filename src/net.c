@@ -384,6 +384,7 @@ static void netHandle(int from, int kind, int conn, uint64_t sid, const uint8_t 
                 Mob *hm = &S.mob[idx]; if (bt > hm->burn) hm->burn = bt > 8 ? 8 : bt; if (st > hm->slow) hm->slow = st > 5 ? 5 : st;
                 netKiller = from; hurtMob(hm, clampf(dmg, 0, 120), kx, ky); netKiller = 0; }
             break; }
+        case MSG_SIGN: netRecvSign(&r, from); break;
         case MSG_ARROW: { float x = rb_f32(&r), y = rb_f32(&r), tx = rb_f32(&r), ty = rb_f32(&r), dmg = rb_f32(&r); int k = rb_u8(&r); shootArrow(x, y, tx, ty, 16, clampf(dmg, 0, 60), 0); arrows[lastArrow].owner = from; arrows[lastArrow].kind = k <= PJ_FIREARROW ? k : 0; break; }
         case MSG_PVPHIT: { int t = rb_u8(&r); float dmg = clampf(rb_f32(&r), 0, 100); if (!S.pvp || t >= MAXP) break;
             netAttacker = from;
@@ -508,6 +509,7 @@ static void netHandle(int from, int kind, int conn, uint64_t sid, const uint8_t 
     case MSG_DMG: { float a = rb_f32(&r), fx = rb_f32(&r), fy = rb_f32(&r); int eff = rb_u8(&r), att = rb_u8(&r); netAttacker = att < MAXP ? att : 255; netDamage(myId, a, fx, fy, eff); netAttacker = 255; break; }
     case MSG_GIVE: { Slot s; memset(&s, 0, sizeof s); s.item = rb_u8(&r); s.cnt = rb_u8(&r); float x = rb_f32(&r), y = rb_f32(&r); s.dur = rb_u16(&r); s.ench = rb_u8(&r); s.lvl = rb_u8(&r);
         if (s.item > 0 && s.item < I_COUNT) { if (!s.dur && !s.ench && !s.lvl) giveItem(s.item, s.cnt, x, y); else giveSlotLocal(&s, x, y); } break; }
+    case MSG_SIGN: netRecvSign(&r, 0); break;
     case MSG_CFG: { rb_get(&r, netCfg.name, 32); netCfg.name[31] = 0; rb_get(&r, netCfg.motd, 64); netCfg.motd[63] = 0; int f = rb_u8(&r);
         netCfg.pvp = f & 1; netCfg.mapMarkers = (f >> 1) & 1; netCfg.farPlayers = (f >> 2) & 1; netCfg.keepInv = (f >> 3) & 1; netCfg.mobs = (f >> 4) & 1;
         netCfg.maxPlayers = rb_u8(&r); netHostDedicated = rb_u8(&r); break; }
