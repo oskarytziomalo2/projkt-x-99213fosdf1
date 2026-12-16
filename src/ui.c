@@ -836,6 +836,7 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
     applyBrightness();
     if (openChest >= 0 && mode != MODE_INV) { if (netMode == NM_CLIENT) netChestSync(1); openChest = -1; }
     tooltipFlush();
+    touchDrawClose();
 }
 
 /* ---------------- Discord Rich Presence text (platform layer sends it) ---------------- */

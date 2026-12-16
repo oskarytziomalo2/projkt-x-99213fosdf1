@@ -1,7 +1,7 @@
 /* ================= touch controls (6.3, Android) =================
    The platform layer only reports where fingers are (in game-screen pixels). Here they become what the rest of the
    game already understands: WASD from a virtual stick, mouse position/clicks from taps, keys from on-screen buttons. */
-enum { TR_NONE, TR_JOY, TR_WORLD, TR_UI, TR_BTN };
+enum { TR_NONE, TR_JOY, TR_WORLD, TR_UI, TR_BTN, TR_X };
 enum { TB_ATTACK, TB_USE, TB_DODGE, TB_INV, TB_CRAFT, TB_MAP, TB_PAUSE, TB_CHAT, TB_DROP, NTB };
 typedef struct { int id, role, btn, sx, sy, x, y, moved, longDone, seen; float t; } Finger;
 static Finger fingers[8];
@@ -23,6 +23,14 @@ static TBtn tbtn(int b) {
     }
     return (TBtn){0, 0, 0, ""};
 }
+/* a big X in the corner closes any window - phones have no Esc key (and the back gesture is easy to miss) */
+static int closeBtnVisible(void) {
+    if (mode == MODE_TITLE || mode == MODE_LOADING || mode == MODE_DEAD) return 0;
+    if (mode == MODE_PLAY) return chatOpen;
+    return 1;
+}
+#define CLX (SW - 15)
+#define CLY 15
 static int tbVisible(int b) { if (b == TB_CHAT) return netMode != NM_NONE; return 1; }
 static int tbAt(int x, int y) {
     for (int b = 0; b < NTB; b++) { if (!tbVisible(b)) continue; TBtn t = tbtn(b); int r = t.r + 5; if ((x - t.x) * (x - t.x) + (y - t.y) * (y - t.y) <= r * r) return b; }
@@ -80,8 +88,10 @@ static void touchApply(Input *in, float dt) {
             for (int q = 0; q < 8; q++) if (fingers[q].role == TR_NONE) { f = q; break; }
             if (f < 0) continue;
             Finger *F = &fingers[f]; memset(F, 0, sizeof *F); F->id = id; F->sx = F->x = in->tx[k]; F->sy = F->y = in->ty[k];
-            int b = playing ? tbAt(F->x, F->y) : -1;
-            if (b >= 0) { F->role = TR_BTN; F->btn = b; }
+            if (closeBtnVisible() && (F->x - CLX) * (F->x - CLX) + (F->y - CLY) * (F->y - CLY) <= 22 * 22) { F->role = TR_X; in->pressed[K_ESC] = 1; sfx_play(SFX_CLICK, 0.5f, 1.2f); }
+            int b = playing && F->role != TR_X ? tbAt(F->x, F->y) : -1;
+            if (F->role == TR_X) {}
+            else if (b >= 0) { F->role = TR_BTN; F->btn = b; }
             else if (playing && onHudUi(F->x, F->y)) F->role = TR_UI;
             else if (playing && F->x < SW * 0.38f && F->y > SH * 0.45f) F->role = TR_JOY;
             else F->role = playing ? TR_WORLD : TR_UI;
@@ -131,11 +141,20 @@ static void touchApply(Input *in, float dt) {
             if (F->longDone) in->lmb = 0;
         } else if (F->role == TR_UI) {
             in->mx = F->x; in->my = F->y; touchLastMx = F->x; touchLastMy = F->y;
+            if (mode == MODE_MAP) { if (F->moved) in->lmb = 1; }   /* the map pans by dragging */
             /* dragging scrolls lists */
-            if (F->moved) { touchUiScroll += (float)(F->y - F->sy); F->sy = F->y; while (touchUiScroll > 16) { in->wheel++; touchUiScroll -= 16; } while (touchUiScroll < -16) { in->wheel--; touchUiScroll += 16; } }
+            else if (F->moved) { touchUiScroll += (float)(F->y - F->sy); F->sy = F->y; while (touchUiScroll > 16) { in->wheel++; touchUiScroll -= 16; } while (touchUiScroll < -16) { in->wheel--; touchUiScroll += 16; } }
             if (!F->moved && F->t > 0.45f && !F->longDone) { F->longDone = 1; in->rmbp = 1; in->rmb = 1; }
         }
     }
+    /* two fingers on the map: pinch to zoom */
+    { static float pinch0 = 0; int a = -1, b = -1;
+      for (int f = 0; f < 8; f++) if (fingers[f].role == TR_UI && fingers[f].seen) { if (a < 0) a = f; else if (b < 0) b = f; }
+      if (mode == MODE_MAP && a >= 0 && b >= 0) {
+          float d = hypotf(fingers[a].x - fingers[b].x, fingers[a].y - fingers[b].y);
+          if (pinch0 <= 0) pinch0 = d; else if (d > pinch0 * 1.35f) { in->wheel++; pinch0 = d; } else if (d < pinch0 / 1.35f) { in->wheel--; pinch0 = d; }
+          in->lmb = 0; fingers[a].longDone = fingers[b].longDone = 1;
+      } else pinch0 = 0; }
     /* lifted fingers: a short tap on UI is a click */
     for (int k = 0; k < nl; k++) {
         Finger *F = &fingers[lifted[k]];
@@ -151,6 +170,11 @@ static void touchApply(Input *in, float dt) {
     else if (playing) { /* nothing pointing: keep the aim box in front of the player */
         float wx, wy; autoAim(0, &wx, &wy); worldToScreen(wx, wy, &in->mx, &in->my);
     } else if (touchLastMx >= 0) { in->mx = touchLastMx; in->my = touchLastMy; }
+}
+static void touchDrawClose(void) {
+    if (!touchUsed || !closeBtnVisible()) return;
+    ellipseA(CLX, CLY, 14, 14, 0, 120); ellipseA(CLX, CLY, 12, 12, 0xa83228, 230);
+    for (int k = -5; k <= 5; k++) { rect(CLX + k - 1, CLY + k - 1, 3, 3, 0xffffff); rect(CLX + k - 1, CLY - k - 1, 3, 3, 0xffffff); }
 }
 static void touchDraw(void) {
     if (!touchUsed || mode != MODE_PLAY || playerDeadT > 0) return;

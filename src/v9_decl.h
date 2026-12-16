@@ -1,5 +1,5 @@
 /* v9 (5.3) forward declarations */
-#define GAME_VERSION "6.3.0"
+#define GAME_VERSION "6.3.1"
 static volatile int updState;            /* 0 nothing, 1 update available, 2 downloading, 3 ready -> restart, 4 failed */
 static char updVer[32]; static volatile float updProg;
 static void (*platformUpdate)(void) = 0;
@@ -118,3 +118,4 @@ static void drawMeteorMarks(int icx, int icy); static int drawAbyssLord(Mob *m, 
 typedef struct { int on, item; float t, needle, dir, speed, zc, zw, x, y; } FishGame; static FishGame fg;
 static int loadNW_creative, loadNW_diff, loadNW_hc;
 static void touchApply(Input *in, float dt); static void touchDraw(void); static int textWanted, touchUsed;
+static void touchDrawClose(void);
