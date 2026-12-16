@@ -620,7 +620,7 @@ static void drawHUD(Input *in) {
     if (!S.acc.item) { dimIcon = 1; itemIcon(I_ACC_WIND, hx - 58, hy + 4, 1); dimIcon = 0; }
     /* buttons right of hotbar */
     if (hudBtn(in, hx + 9 * 26 + 10, hy, SPR_BAG, "E")) openInventory(0);
-    if (hudBtn(in, hx + 9 * 26 + 38, hy, SPR_HAMMER, "C")) openInventory(0);
+    if (hudBtn(in, hx + 9 * 26 + 38, hy, SPR_HAMMER, "C")) openInventory(8);
     Slot *s = selSlot();
     if (s->item) {
         char nb[64]; if (s->cnt > 1) snprintf(nb, 64, "%s (%d)", IT[s->item].name, s->cnt); else snprintf(nb, 64, "%s", IT[s->item].name);

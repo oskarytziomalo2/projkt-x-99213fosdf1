@@ -477,7 +477,7 @@ static void newGame(int diff) {
     }
     memset(pops, 0, sizeof pops); memset(parts, 0, sizeof parts); memset(arrows, 0, sizeof arrows); memset(flyers, 0, sizeof flyers);
     held.item = 0; mode = MODE_PLAY; msgT = 0; fish.on = 0;
-    setMsgC("F1 - jak grać", 0xfff0a0);
+    if (!touchUsed) setMsgC("F1 - jak grać", 0xfff0a0);
 }
 
 static void netSendGrave(int x, int y, Slot *items);

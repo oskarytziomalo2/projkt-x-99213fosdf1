@@ -209,6 +209,10 @@ static const TutStep TUT[] = {
     {"Pokonaj potwora", "LPM - atak. Spacja - unik. Szybkie ciosy mieczem to combo!", I_EMERALD, 3},
 };
 #define NTUT ((int)(sizeof TUT / sizeof TUT[0]))
+static const char *TUT_TOUCH[] = {"Przesuń palcem po lewej stronie ekranu. Daleko - bieg.", "Stań przy drzewie i przytrzymaj przycisk Atak.", "Stuknij przycisk Plecak.",
+    "Stuknij Craft i zrób Stół warsztatowy.", "Stań przy wodzie i stuknij wodę.", "Wybierz jedzenie na pasku i stuknij je jeszcze raz.", "Drewno + węgiel. Pochodnie odstraszają ciemność.",
+    "Postaw łóżko (Użyj). To twój punkt odrodzenia.", "Atak - bij. Unik - odskok. Szybkie ciosy mieczem to combo!"};
+static const char *tutHint(int k) { return touchUsed ? TUT_TOUCH[k] : TUT[k].hint; }
 static float tutStartX, tutStartY; static int tutStartSet;
 static int tutCheck(int k) {
     switch (k) {
@@ -243,10 +247,11 @@ static int drawTutorial(Input *in, int x, int y) {
     if (S.creative || (S.tutDone & 1) || S.tutStep < 0 || S.tutStep >= NTUT) return 0;
     const TutStep *t = &TUT[S.tutStep];
     char b[64]; snprintf(b, sizeof b, "Poradnik %d/%d: %s", S.tutStep + 1, NTUT, t->title);
-    int w = textLen(t->hint) + 12; if (textLen(b) + 12 > w) w = textLen(b) + 12; if (w < 150) w = 150;
+    const char *hint = tutHint(S.tutStep);
+    int w = textLen(hint) + 12; if (textLen(b) + 12 > w) w = textLen(b) + 12; if (w < 150) w = 150;
     uint32_t bg = tutFlash > 0 && ((int)(tutFlash * 8) & 1) ? 0x406030 : 0x24302a;
     panel(x, y, w, 40, bg);
-    text(b, x + 6, y + 4, 0x90ffb0); text(t->hint, x + 6, y + 16, 0xe8e8e0);
+    text(b, x + 6, y + 4, 0x90ffb0); text(hint, x + 6, y + 16, 0xe8e8e0);
     int sx = x + w - 34, sy = y + 28;
     int hv = in->mx >= sx && in->mx < sx + 30 && in->my >= sy && in->my < sy + 10;
     text("Pomiń", sx, sy, hv ? 0xffffff : 0x8a8478);

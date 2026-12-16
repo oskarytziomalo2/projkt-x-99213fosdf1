@@ -46,6 +46,8 @@ typedef struct {
     unsigned char down[256], pressed[256];
     int mx, my, lmb, rmb, lmbp, rmbp, wheel;
     char text[64]; int ntext;
+    /* touch screens (Android): the platform fills these, touch.c turns them into mouse/keys */
+    int touchDevice, tn, tid[8], tx[8], ty[8];
 } Input;
 
 #include "data.c"

@@ -501,6 +501,7 @@ static void drawTitle(Input *in) {
 /* ---------------- multiplayer menus ---------------- */
 static int mpWantNew = 0;
 static void textEdit(Input *in, char *buf, int max, int ipOnly) {
+    textWanted = 1;
     int L = (int)strlen(buf);
     for (int i = 0; i < in->ntext; i++) {
         unsigned char ch = (unsigned char)in->text[i];
@@ -645,6 +646,8 @@ int game_wants_quit(void) { return wantQuit; }
 
 void game_frame(Input *in, float dt, uint32_t *fb) {
     FB = fb; gtime += dt;
+    textWanted = 0;
+    touchApply(in, dt);
     keybindApply(in);
     if (msgT > 0) msgT -= dt;
     if (hurtFlash > 0) hurtFlash -= dt;
@@ -731,7 +734,7 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
             if (deathBoss && countMob(M_BOSS)) textC("Trwa walka z Królem Zombie - musisz poczekać 30 sekund.", SW / 2, 186, 1, 0xff9060);
             if (netMode != NM_NONE) { int alive = 0; for (int i = 0; i < MAXP; i++) if (i != myId && NP[i].active && NP[i].hp > 0) alive++; snprintf(b, sizeof b, "Żywi koledzy: %d", alive); textC(b, SW / 2, 202, 1, 0x90c0ff); }
         }
-        if (mode == MODE_PLAY && playerDeadT <= 0) { drawHUD(in); drawFishGame(); }
+        if (mode == MODE_PLAY && playerDeadT <= 0) { drawHUD(in); drawFishGame(); touchDraw(); }
         drawFlyers(dt);
         break;
     case MODE_INV:
