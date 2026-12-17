@@ -20,6 +20,7 @@ static int loadSrvCfg(void) {
         else if (!strcmp(k, "gracze_daleko")) srvCfg.farPlayers = cfgBool(v);
         else if (!strcmp(k, "zachowaj_ekwipunek")) srvCfg.keepInv = cfgBool(v);
         else if (!strcmp(k, "potwory")) srvCfg.mobs = cfgBool(v);
+        else if (!strcmp(k, "wojna_frakcji")) srvCfg.factions = cfgBool(v);
         else if (!strcmp(k, "port")) { int p = atoi(v); if (p > 0 && p < 65536) srvCfg.port = p; }
     }
     fclose(f); return 1;
@@ -32,6 +33,7 @@ static void saveSrvCfg(void) {
             srvCfg.creative ? "kreatywny" : "przetrwanie", srvCfg.diff == 0 ? "latwy" : srvCfg.diff == 2 ? "trudny" : "normalny");
     fprintf(f, "pvp=%s\nznaczniki_na_mapie=%s\ngracze_daleko=%s\nzachowaj_ekwipunek=%s\npotwory=%s\nport=%d\n",
             TF[srvCfg.pvp & 1], TF[srvCfg.mapMarkers & 1], TF[srvCfg.farPlayers & 1], TF[srvCfg.keepInv & 1], TF[srvCfg.mobs & 1], srvCfg.port);
+    fprintf(f, "wojna_frakcji=%s\n", TF[srvCfg.factions & 1]);
     fclose(f);
 }
 static void publicServerAddr(char *out, int n) {

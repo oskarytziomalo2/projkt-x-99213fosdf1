@@ -332,13 +332,13 @@ static void drawHostSettings(Input *in) {
     struct { const char *n; int *v; } opt[] = {
         {"PvP - gracze mogą się atakować", &srvCfg.pvp}, {"Znaczniki graczy na mapie i minimapie", &srvCfg.mapMarkers},
         {"Strzałki do graczy, którzy są daleko", &srvCfg.farPlayers}, {"Zachowaj ekwipunek po śmierci (bez grobów)", &srvCfg.keepInv},
-        {"Potwory się pojawiają", &srvCfg.mobs}};
-    for (int k = 0; k < 5; k++) {
-        int y = 130 + k * 26;
+        {"Potwory się pojawiają", &srvCfg.mobs}, {"Wojna frakcji: Czerwoni kontra Niebiescy", &srvCfg.factions}};
+    for (int k = 0; k < 6; k++) {
+        int y = 128 + k * 24;
         text(opt[k].n, 120, y + 5, 0xe0e0d0);
         if (uiBtn(in, *opt[k].v ? "TAK (true)" : "NIE (false)", 420, y, 100, 22, *opt[k].v ? 0x3a7a34 : 0x6a3a30, 1)) *opt[k].v ^= 1;
     }
-    int y = 130 + 5 * 26;
+    int y = 128 + 6 * 24;
     snprintf(b, sizeof b, "Maks. graczy: %d", srvCfg.maxPlayers); text(b, 120, y + 5, 0xe0e0d0);
     if (uiBtn(in, "-", 420, y, 46, 22, 0x4a4a5a, srvCfg.maxPlayers > 2)) srvCfg.maxPlayers--;
     if (uiBtn(in, "+", 474, y, 46, 22, 0x4a4a5a, srvCfg.maxPlayers < MAXP)) srvCfg.maxPlayers++;

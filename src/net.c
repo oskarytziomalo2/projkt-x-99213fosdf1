@@ -322,7 +322,7 @@ static void netStop(int sendBye) {
 }
 static void netHostBegin(void) {
     netReset(); netMode = NM_HOST; myId = 0;
-    netCfg = srvCfg; S.pvp = srvCfg.pvp;
+    netCfg = srvCfg; S.pvp = srvCfg.pvp || srvCfg.factions;
     NP[0].active = !dedicated; snprintf(NP[0].name, 24, "%s", myName);
     memcpy(shadowG, S.ground, sizeof shadowG); memcpy(shadowO, S.obj, sizeof shadowO);
     if (!tcp_host_start(srvCfg.port > 0 ? srvCfg.port : TCP_PORT)) chatAdd("Nie udało się otworzyć portu - może inny serwer już działa?", 0xff8080);
@@ -331,7 +331,7 @@ static void netHostBegin(void) {
 }
 static void netSendCfg(int pid) {
     WBuf b; wb_init(&b, MSG_CFG); wb_put(&b, netCfg.name, 32); wb_put(&b, netCfg.motd, 64);
-    wb_u8(&b, netCfg.pvp | netCfg.mapMarkers << 1 | netCfg.farPlayers << 2 | netCfg.keepInv << 3 | netCfg.mobs << 4); wb_u8(&b, netCfg.maxPlayers); wb_u8(&b, dedicated);
+    wb_u8(&b, netCfg.pvp | netCfg.mapMarkers << 1 | netCfg.farPlayers << 2 | netCfg.keepInv << 3 | netCfg.mobs << 4 | netCfg.factions << 5); wb_u8(&b, netCfg.maxPlayers); wb_u8(&b, dedicated);
     if (pid < 0) netBroadcast(&b, 1, -1); else netSendTo(pid, &b, 1);
 }
 static int netPlayerCount(void) { int c = 0; for (int i = 0; i < MAXP; i++) if (NP[i].active) c++; return c; }
@@ -571,7 +571,7 @@ static void netHandle(int from, int kind, int conn, uint64_t sid, const uint8_t 
             }
             wb_init(&b, MSG_WORLDEND); netSendTo(from, &b, 1);
             free(snap);
-            hostSendProfile(from);
+            hostSendProfile(from); factionJoin(from);
             netSendPInfo(); netSendCfg(from);
             if (netCfg.motd[0]) { WBuf m; wb_init(&m, MSG_CHAT); wb_u8(&m, 255); wb_put(&m, netCfg.motd, (int)strlen(netCfg.motd) + 1); netSendTo(from, &m, 1); }
             char line[64]; snprintf(line, sizeof line, "%s dołączył do gry!", p->name); chatAdd(line, 0x90ff90);
@@ -653,6 +653,7 @@ static void netHandle(int from, int kind, int conn, uint64_t sid, const uint8_t 
             break; }
         case MSG_DROPADD: dropRecvAdd(&r, from); break;
         case MSG_PROFSAVE: hostSaveProfile(from, d + r.p, n - r.p); break;
+        case MSG_TEAM: { int t = rb_u8(&r); if (t < 2) factionSetTeam(from, t); break; }
         case MSG_CHESTNAME: netRecvChestName(&r, from); break;
         case MSG_RTT: { float t = rb_f32(&r); WBuf w; wb_init(&w, MSG_RTTR); wb_f32(&w, t); netSendTo(from, &w, 1); break; }
         case MSG_DROPTAKE: dropRecvTake(&r, from); break;
@@ -755,11 +756,12 @@ static void netHandle(int from, int kind, int conn, uint64_t sid, const uint8_t 
         if (s.item > 0 && s.item < I_COUNT && s.cnt) { if (!s.dur && !s.ench && !s.lvl) giveItem(s.item, s.cnt, x, y); else giveSlotLocal(&s, x, y); } break; }
     case MSG_SIGN: netRecvSign(&r, 0); break;
     case MSG_CFG: { rb_get(&r, netCfg.name, 32); netCfg.name[31] = 0; rb_get(&r, netCfg.motd, 64); netCfg.motd[63] = 0; int f = rb_u8(&r);
-        netCfg.pvp = f & 1; netCfg.mapMarkers = (f >> 1) & 1; netCfg.farPlayers = (f >> 2) & 1; netCfg.keepInv = (f >> 3) & 1; netCfg.mobs = (f >> 4) & 1;
+        netCfg.pvp = f & 1; netCfg.mapMarkers = (f >> 1) & 1; netCfg.farPlayers = (f >> 2) & 1; netCfg.keepInv = (f >> 3) & 1; netCfg.mobs = (f >> 4) & 1; netCfg.factions = (f >> 5) & 1;
         netCfg.maxPlayers = rb_u8(&r); netHostDedicated = rb_u8(&r); break; }
     case MSG_XP: { int xp = rb_u16(&r), fl = rb_u8(&r); if (xp > 3000) xp = 3000; applyRemoteXP(xp, fl, S.px, S.py); break; }
     case MSG_PROJ: { float x = rb_f32(&r), y = rb_f32(&r), vx = rb_f32(&r), vy = rb_f32(&r); int k = rb_u8(&r); float t = rb_f32(&r);
         for (int a = 0; a < 96; a++) if (arrows[a].t <= 0) { arrows[a] = (Arrow){x, y, vx, vy, t, 0, 1, 255, k}; break; } break; }
+    case MSG_FACTION: factionRecv(&r); break;
     case MSG_PVPKILL: { S.stat[ST_PVPKILLS]++; setMsgC("Pokonałeś gracza w PvP!", 0xffd060); sfx_play(SFX_QUEST, 0.8f, 1.2f); break; }
     case MSG_DROPS: dropRecvList(&r); break;
     case MSG_PROFILE: {

@@ -1,5 +1,5 @@
 /* v9 (5.3) forward declarations */
-#define GAME_VERSION "6.3.1"
+#define GAME_VERSION "6.4.0"
 static volatile int updState;            /* 0 nothing, 1 update available, 2 downloading, 3 ready -> restart, 4 failed */
 static char updVer[32]; static volatile float updProg;
 static void (*platformUpdate)(void) = 0;
@@ -119,3 +119,10 @@ typedef struct { int on, item; float t, needle, dir, speed, zc, zw, x, y; } Fish
 static int loadNW_creative, loadNW_diff, loadNW_hc;
 static void touchApply(Input *in, float dt); static void touchDraw(void); static int textWanted, touchUsed;
 static void touchDrawClose(void);
+/* 6.4 */
+static int buildStruct3(int t, int x0, int y0); static void genStructs3(uint32_t seed); static void cabinFurnish(int x0, int y0);
+static void miniTick(Mob *m, float dt, int npid, float npx, float npy, float dist); static float miniHurtMod(Mob *m, float dmg); static void drawMiniBar(void);
+static void drawMiniTint(Mob *m, uint32_t *tint, int *ta); static void factionSetTeam(int pid, int t); static void factionRecv(RBuf *r); static void factionJoin(int pid);
+static int factionSameTeam(int a, int b); static void drawFactionWorld(int icx, int icy); static void drawTeamMarks(int icx, int icy); static void drawFactionHud(void);
+static int combatMusic(void); static void musicBiomeTick(void); static int musicBiomeWant; static void sortBackpack(void);
+static void rowTick(Input *in, int tx, int ty, int reach, float wx, float wy); static void v14Tick(float dt);

@@ -91,6 +91,7 @@ static void directorTick(int frames) {
     static int curCave = -1; int cave = musicBiome == 3;
     if (curMood > 0 && curMood != 3 && cave != curCave && curCave >= 0) curMood = -2;   /* entering / leaving caves switches music */
     curCave = cave;
+    { static int curB = -1; if (curMood == 1 && curB >= 0 && musicBiome != curB) curMood = -2; curB = musicBiome; }   /* 6.4: the music follows the biome */
     if (mood != curMood) {
         int wasMenu = curMood == 0; curMood = mood;
         mpFadeAll(mood == 3 ? 0.8f : 2.5f);

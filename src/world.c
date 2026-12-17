@@ -57,14 +57,27 @@ static const Loot LOOT[NSTRUCT_T][14] = {
     {{I_COCONUT,2,4,70},{I_BUCKET_W,1,1,40},{I_GOLD,2,5,60},{I_CACTUSF,2,4,50},{I_POT_SPEED,1,1,30},{I_EMERALD,2,4,60},{I_DIAMOND,1,1,15},{I_ROD2,1,1,20}},
     {{I_MANADUST,3,6,90},{I_AMETHYST,2,4,70},{I_CRYSTAL,1,2,50},{I_POT_MANA,1,2,50},{I_MANACRYSTAL,1,1,15},{I_CANDLE,2,4,50},{I_EMERALD,2,4,50},{I_WAND_FIRE,1,1,8},{I_WAND_ICE,1,1,8}},
     {{I_SAPLING,2,4,70},{I_APPLESAP,1,2,40},{I_CHERRYSAP,1,2,40},{I_GRAPESEED,1,3,40},{I_DYE1,1,3,40},{I_DYE3,1,3,40},{I_PLANTPOT,1,2,40},{I_EMERALD,1,3,50}},
+    /* 6.4: castle, bandit camp, fishing village */
+    {{I_GOLD,3,6,90},{I_IRON,3,6,80},{I_EMERALD,3,6,80},{I_DIAMOND,1,2,45},{I_ARMOR3,1,1,30},{I_SWORD4,1,1,20},{I_POT_STR,1,1,40},{I_BREAD,2,4,60},{I_ARROW,8,16,60},{I_CANDLE,2,4,50}},
+    {{I_EMERALD,2,5,90},{I_GOLD,2,4,70},{I_COOKED,2,4,70},{I_ARROW,6,12,60},{I_BOW,1,1,25},{I_LEATHER,2,4,60},{I_TORCH,4,8,60},{I_SADDLE,1,1,15},{I_BANDAGE,1,3,50}},
+    {{I_FISH,3,6,90},{I_SALMON,1,3,60},{I_ROD,1,1,40},{I_ROD2,1,1,15},{I_STRING,2,4,60},{I_SHELL,2,4,60},{I_BREAD,1,3,50},{I_EMERALD,1,2,40},{I_WORM,3,6,50}},
 };
 static void lootEnchant(Slot *s);
+static int isValuableLoot(int it) {
+    switch (it) { case I_DIAMOND: case I_RUBY: case I_STARMETAL: case I_SWORD3: case I_SWORD4: case I_ARMOR3: case I_ARMOR4: case I_PICK3: case I_GOLEMCORE:
+        case I_ACC_SEA: case I_ACC_LIFE: case I_ACC_OWL: case I_WAND_FIRE: case I_WAND_ICE: case I_MANACRYSTAL: case I_TREASUREMAP: case I_POT_STR: case I_AMETHYST: case I_GOLD: case I_EMERALD: case I_SADDLE: return 1; }
+    return 0;
+}
 static void fillChest(int c, int type) {
-    int k = 0;
+    int k = 0, rare = 0, hard = type == SR_TEMPLE || type == SR_DUNGEON || type == SR_SHIP || type == SR_CASTLE || type == SR_ISLAND || type == SR_NEST;
     for (int i = 0; i < 14 && LOOT[type][i].item; i++) {
         const Loot *L = &LOOT[type][i];
-        if (irand(1, 100) <= L->ch && k < 18) {
+        /* 6.4: valuable things are rarer and fewer (more in hard, guarded places) */
+        int val = isValuableLoot(L->item), ch = L->ch;
+        if (val) { ch = ch * (hard ? 65 : 35) / 100; if (rare >= (hard ? 3 : 1)) ch = 0; }
+        if (irand(1, 100) <= ch && k < 18) {
             int n = irand(L->mn, L->mx), it = L->item;
+            if (val) { n = (n + 1) / 2; if (n < 1) n = 1; rare++; }
             S.chest[c].s[k].item = it; S.chest[c].s[k].cnt = n > IT[it].stack ? IT[it].stack : n; S.chest[c].s[k].dur = maxDur(it);
             if (type == SR_ISLAND || type == SR_CAVE || type == SR_TEMPLE || type == SR_DUNGEON || type == SR_SHIP) lootEnchant(&S.chest[c].s[k]);
             k++;
@@ -86,7 +99,7 @@ static void buildStruct(int type, int x0, int y0) {
             if (edge && !(j == H - 1 && x0 + i == cx) && frand() > 0.12f) setO(x0 + i, y0 + j, O_WALLW);
         }
         setO(cx, y0 + H - 1, O_DOOR);
-        if (type == SR_CABIN) { setO(x0 + 1, y0 + 1, O_BED); setO(x0 + W - 2, y0 + 1, O_TABLE); setO(x0 + W - 3, y0 + 1, O_CHAIR); placeChest(x0 + 1, y0 + H - 2, SR_CABIN); setO(cx, y0 + H + 1, O_CAMPFIRE); }
+        if (type == SR_CABIN) { setO(x0 + 1, y0 + 1, O_BED); setO(x0 + W - 2, y0 + 1, O_TABLE); setO(x0 + W - 3, y0 + 1, O_CHAIR); placeChest(x0 + 1, y0 + H - 2, SR_CABIN); setO(cx, y0 + H + 1, O_CAMPFIRE); cabinFurnish(x0, y0); }
         else { setO(x0 + 1, y0 + 1, O_CAULDRON); placeChest(x0 + W - 2, y0 + 1, SR_SWAMPHUT); setO(x0 + W - 2, y0 + H - 2, O_TORCH); }
     } else if (type == SR_RUINS) {
         for (int j = 0; j < H; j++) for (int i = 0; i < W; i++) {
@@ -385,6 +398,7 @@ static void genStructs(uint32_t seed) {
         memset(&S.st[S.nst], 0, sizeof(Struct)); S.st[S.nst].x = x + 3; S.st[S.nst].y = y + 3; S.st[S.nst].type = t; S.st[S.nst].found = 0; S.nst++; made++;
         if (S.nst >= MAXSTRUCT - 60) break;
     }
+    genStructs3(seed);   /* 6.4: castles, bandit camps, fishing villages */
     /* 5.8.1: towers, farms, graveyards, oases, stone circles and gardens */
     uint32_t rs2 = rs ^ 0x51u;
     for (int tries = 0, made = 0; tries < 8000 && made < 26 && S.nst < MAXSTRUCT - 60; tries++) {

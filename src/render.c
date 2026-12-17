@@ -64,6 +64,7 @@ static void drawMob(Mob *m, int icx, int icy) {
     uint32_t tint = 0; int ta = 0;
     if (m->burn > 0) { tint = 0xff6020; ta = 70; } else if (m->slow > 0) { tint = 0x80c0ff; ta = 90; }
     if (m->type == M_HORSE && (m->seed & 1)) { tint = 0x3a2414; ta = 110; }
+    drawMiniTint(m, &tint, &ta);
     if (m->type == M_DEMON) { tint = 0xe02010; ta = 150; } else if (m->type == M_SHADE) { tint = 0x30104a; ta = 170; }
     v11EliteDrawUnder(m, sx, sy, w, h);
     if (eliteOf(m) && !ta) { tint = ELCOL[eliteOf(m)]; ta = 55; }
@@ -267,7 +268,7 @@ static void drawWorldBase(void) {
         int sx = (int)(parts[i].x * TS) - icx, sy = (int)(parts[i].y * TS) - icy;
         rect(sx, sy, 2, 2, parts[i].c);
     }
-    drawSeatFront(icx, icy); drawPlacePreview(icx, icy); drawMeteorMarks(icx, icy); drawPetTags(icx, icy);
+    drawFactionWorld(icx, icy); drawTeamMarks(icx, icy); drawSeatFront(icx, icy); drawPlacePreview(icx, icy); drawMeteorMarks(icx, icy); drawPetTags(icx, icy);
     gfxAfterWorld(icx, icy);
 }
 

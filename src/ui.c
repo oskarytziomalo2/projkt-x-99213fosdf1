@@ -320,6 +320,7 @@ static void drawInventory(Input *in, float dt) {
     panel(8, 8, 624, 344, 0x3a352c);
     rect(298, 14, 1, 334, 0x1a1810); rect(299, 14, 1, 334, 0x5a5444);
     text("Ekwipunek", 16, 13, 0xffe080);
+    if (uiBtn(in, "Sortuj plecak", 16, 262, 84, 14, 0x3a5a6a, 1)) sortBackpack();
     panel(16, 28, 72, 98, 0x24201a);
     rectA(18, 30, 68, 94, 0x405070, 60);
     int bob = ((int)(gtime * 2)) & 1;
@@ -615,7 +616,7 @@ static const char *volLabel(void) { static char b[32]; if (musicVol == 0) snprin
 static void updateMusicMood(void) {
     int m = 1;
     if (mode == MODE_TITLE || mode == MODE_NEWGAME || mode >= MODE_MP || (mode == MODE_HELP && prevMode == MODE_TITLE)) m = 0;
-    else if (anyBoss() || S.raidOn || S.braidOn) m = 3;
+    else if (anyBoss() || S.raidOn || S.braidOn || combatMusic()) m = 3;
     else if (isNight()) m = 2;
     musicMood = m;
     if (m == 0) { for (int k = 0; k < 10; k++) ambTarget[k] = 0; ambTarget[0] = 0.5f; }
@@ -721,7 +722,7 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
         if (in->pressed[K_F1]) { prevMode = MODE_PLAY; mode = MODE_HELP; break; }
         if (in->pressed['J']) { minimapOn = !minimapOn; saveSettings(); setMsg(minimapOn ? "Minimapa włączona (J)" : "Minimapa wyłączona (J)"); }
         if (in->pressed[K_F5]) { saveGame(); setMsg("Gra zapisana."); }
-        rotateTick(in); if (playerDeadT <= 0) lifeT += dt;
+        rotateTick(in); musicBiomeTick(); if (playerDeadT <= 0) lifeT += dt;
         updatePlay(in, dt);
         drawWorld(); drawAmbientFx(); applyLighting(); abyssDarkness(); drawFireflies(); if (optRainFx) drawWeather(); drawWeatherExtra(); drawRemoteTags();
         if (lightningT > 0) { rectA(0, 0, SW, SH, 0xf0f4ff, (int)(lightningT * 500)); lightningT -= dt; }
@@ -734,7 +735,7 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
             if (deathBoss && countMob(M_BOSS)) textC("Trwa walka z Królem Zombie - musisz poczekać 30 sekund.", SW / 2, 186, 1, 0xff9060);
             if (netMode != NM_NONE) { int alive = 0; for (int i = 0; i < MAXP; i++) if (i != myId && NP[i].active && NP[i].hp > 0) alive++; snprintf(b, sizeof b, "Żywi koledzy: %d", alive); textC(b, SW / 2, 202, 1, 0x90c0ff); }
         }
-        if (mode == MODE_PLAY && playerDeadT <= 0) { drawHUD(in); drawFishGame(); touchDraw(); }
+        if (mode == MODE_PLAY && playerDeadT <= 0) { drawHUD(in); drawMiniBar(); drawFactionHud(); drawFishGame(); touchDraw(); }
         drawFlyers(dt);
         break;
     case MODE_INV:

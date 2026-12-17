@@ -1,11 +1,11 @@
 /* multiplayer shared declarations (included before gameplay code) */
-#define NET_VER 17
+#define NET_VER 18
 #define MAXP 8
 enum { NM_NONE, NM_HOST, NM_CLIENT };
 enum { PK_NONE, PK_TCP, PK_STEAM };
 enum { MSG_HELLO = 1, MSG_WELCOME, MSG_WORLD, MSG_WORLDEND, MSG_PSTATE, MSG_MOBS, MSG_TILES, MSG_HIT, MSG_ARROW, MSG_DMG, MSG_GIVE,
        MSG_CHESTREQ, MSG_CHESTDATA, MSG_CHESTPUT, MSG_MOBACT, MSG_CHAT, MSG_PINFO, MSG_BYE, MSG_FULL, MSG_SLEEP, MSG_GRAVE, MSG_GRAVETAKE,
-       MSG_XP, MSG_PROJ, MSG_PVPHIT, MSG_PVPKILL, MSG_PVP, MSG_CFG, MSG_PING, MSG_PONG, MSG_FX, MSG_SIGN, MSG_REGPART, MSG_REGEND, MSG_CHESTBUSY, MSG_DROPADD, MSG_DROPTAKE, MSG_DROPS, MSG_RTT, MSG_RTTR, MSG_CHESTNAME, MSG_PROFILE, MSG_PROFSAVE };
+       MSG_XP, MSG_PROJ, MSG_PVPHIT, MSG_PVPKILL, MSG_PVP, MSG_CFG, MSG_PING, MSG_PONG, MSG_FX, MSG_SIGN, MSG_REGPART, MSG_REGEND, MSG_CHESTBUSY, MSG_DROPADD, MSG_DROPTAKE, MSG_DROPS, MSG_RTT, MSG_RTTR, MSG_CHESTNAME, MSG_PROFILE, MSG_PROFSAVE, MSG_FACTION, MSG_TEAM };
 enum { MA_TAME = 1, MA_SHEAR, MA_EGG, MA_GOLEM, MA_BOSS, MA_MOUNT, MA_HORSE, MA_FEED, MA_SPAWN };
 
 typedef struct { int active; char name[24]; float x, y, tx, ty, walk; int face, held, armor, hp; double lastSeen; int kind, conn; uint64_t sid; int pflags, level, armorEnch, skin[3], ping; uint32_t uid[2]; } NetPlayer;
@@ -28,7 +28,7 @@ static int chestWaitX = -1, chestWaitY = -1;
 static const uint32_t PCOL[MAXP] = {0x3a6ec8, 0xd04040, 0x40b040, 0xe0b020, 0x9050d0, 0xf08030, 0x30c0c0, 0xe070b0};
 static const uint32_t PCOLD[MAXP] = {0x24448a, 0x902828, 0x287828, 0xa07810, 0x603090, 0xa05010, 0x108080, 0x904070};
 /* server settings: srvCfg = what this machine uses when hosting, netCfg = rules of the current session */
-typedef struct { char name[32], motd[64], world[64]; int maxPlayers, pvp, creative, diff, mapMarkers, farPlayers, keepInv, mobs, port; } ServerCfg;
+typedef struct { char name[32], motd[64], world[64]; int maxPlayers, pvp, creative, diff, mapMarkers, farPlayers, keepInv, mobs, port, factions; } ServerCfg;
 static ServerCfg srvCfg = {"Mój serwer", "Witaj na serwerze!", "serwer_swiat.dat", 8, 0, 0, 1, 1, 1, 0, 1, 27015};
 static ServerCfg netCfg = {"", "", "", 8, 0, 0, 1, 1, 1, 0, 1, 27015};
 static int dedicated = 0;

@@ -211,6 +211,7 @@ static void killMob(Mob *m) {
     m->type = 0;
 }
 static void hurtMob(Mob *m, float dmg, float kx, float ky) {
+    dmg = miniHurtMod(m, dmg);
     if (!m->type) return;
     dmg *= v11EliteTaken(m);
     m->hp -= dmg; m->hurt = 0.2f;
@@ -291,6 +292,7 @@ static void updateMobs(float dt) {
             if (m->hp <= 0) { netKiller = NK_WORLD; killMob(m); netKiller = 0; continue; }
         }
         if (v9MobTick(m, dt, npid, npx, npy, dist) || !m->type) continue;
+        miniTick(m, dt, npid, npx, npy, dist);
         if (m->atk > 0 && I->kind == K_NEUTRAL) m->atk -= dt;
         if (m->atk > 0 && I->kind == K_PASSIVE && !m->tame) m->atk -= dt;
         moveBox(&m->x, &m->y, m->vx * dt, m->vy * dt, 0.3f, 1);

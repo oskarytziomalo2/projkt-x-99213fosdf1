@@ -587,7 +587,7 @@ static void simulateWorld(float dt) {
         }
     }
     /* weather (host/singleplayer only) */
-    S.weatherT -= dt; v13WeatherTick(dt); abyssEnsure();
+    S.weatherT -= dt; v13WeatherTick(dt); abyssEnsure(); v14Tick(dt);
     if (S.weatherT <= 0 && netMode != NM_CLIENT) {
         int ss = seasonOf(S.day);
         S.rain = !S.rain && frand() < (ss == 2 ? 0.65f : ss == 1 ? 0.3f : 0.45f);
@@ -637,7 +637,7 @@ static void updatePlay(Input *in, float dt) {
         ambTarget[0] = day * wet * (sw || jg || ds ? 0.25f : 1); ambTarget[1] = night * wet * (jg ? 0.5f : 1);
         ambTarget[2] = S.rain ? (S.storm ? 1.0f : 0.8f) : 0;
         ambTarget[3] = sw * wet * 0.9f; ambTarget[4] = jg * wet * (day > 0 ? 1 : 0.5f); ambTarget[5] = (gb == G_DESERT) * 0.9f;
-        musicBiome = (gb == G_DESERT || gb == G_SAVANNA) ? 1 : gb == G_JUNGLE ? 2 : 0;
+        musicBiomeWant = (gb == G_DESERT || gb == G_SAVANNA) ? 1 : gb == G_JUNGLE ? 2 : 0;
         /* 5.6: caves, snow, sea and fire */
         int cave = S.py >= CAVE0, px = (int)S.px, py = (int)S.py, water = 0;
         for (int j = -7; j <= 7; j += 2) for (int i = -7; i <= 7; i += 2) if (inW(px + i, py + j) && (S.ground[py + j][px + i] == G_WATER || S.ground[py + j][px + i] == G_DEEP)) water++;
@@ -646,7 +646,7 @@ static void updatePlay(Input *in, float dt) {
         if (cave) { for (int k = 0; k < 6; k++) if (k != 2) ambTarget[k] = 0; ambTarget[2] = 0; }
         ambTarget[6] = cave ? 0.9f : 0; ambTarget[7] = !cave && snowB ? (S.rain ? 1.0f : 0.7f) : 0;
         ambTarget[8] = !cave && water > 30 ? 0.4f + (water - 30) / 34.f * 0.6f : 0; ambTarget[9] = fire * 0.9f;
-        if (cave) musicBiome = 3; else if (snowB) musicBiome = 4; else if (water > 45 || playerOnWater()) musicBiome = 5;
+        if (cave) musicBiomeWant = 3; else if (snowB) musicBiomeWant = 4; else if (water > 45 || playerOnWater()) musicBiomeWant = 5;
     }
 
     /* movement */
@@ -819,6 +819,7 @@ static void updatePlay(Input *in, float dt) {
     } else if (in->lmb) {
         float areach = (ctool == T_SPEAR ? 3.3f : 2.2f) + 0.5f * (mm ? MI[mm->type].scale - 1 : 0);
         int pvpT = (S.pvp && netMode != NM_NONE) ? remotePlayerAt(wx, wy, areach) : -1;
+        if (factionSameTeam(pvpT, myId)) pvpT = -1;   /* no hitting your own team */
         if (pvpT >= 0 && !(mm && hypotf(mm->x - S.px, mm->y - S.py) < areach && MI[mm->type].kind == K_HOSTILE)) {
             if (atkCd <= 0) { pvpAttack(pvpT, meleeDmg()); atkCd = 0.45f; swingT = 0.2f; sfx_play(SFX_SWING, 0.5f, pv()); }
             harvest = 0;
@@ -870,6 +871,7 @@ static void updatePlay(Input *in, float dt) {
         }
     } else harvest = 0;
     if (in->rmbp) rightClick(tgx, tgy, reach, wx, wy);
+    rowTick(in, tgx, tgy, reach, wx, wy);
 
     if (netMode == NM_CLIENT) updateArrows(dt); else updateMobs(dt);
     for (int k = 0; k < S.nst; k++) if (!S.st[k].found && hypotf(S.st[k].x - S.px, S.st[k].y - S.py) < 7) {

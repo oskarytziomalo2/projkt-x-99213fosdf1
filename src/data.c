@@ -669,7 +669,7 @@ enum { M_NONE, M_ZOMBIE, M_RUNNER, M_BRUTE, M_SKELETON, M_SPIDER, M_WOLF, M_BEAR
        M_PIG, M_COW, M_SHEEP, M_CHICKEN, M_RABBIT, M_DEER, M_DOG, M_GOLEM,
        M_SLIME, M_FROG, M_CROC, M_PARROT, M_PANTHER, M_SCORPION, M_CAMEL, M_PENGUIN, M_MUMMY, M_ICEZOMBIE, M_TRADER,
        M_CAVESPIDER, M_MINER, M_BAT, M_ICEGOLEM, M_SPIDERQ, M_DRAGON, M_VILLAGER, M_SMITH, M_FARMER, M_PRIEST, M_HORSE,
-       M_CAT, M_PIRATE, M_WARDEN, M_ABYSSLORD, M_DEMON, M_SHADE, M_COUNT };
+       M_CAT, M_PIRATE, M_WARDEN, M_ABYSSLORD, M_DEMON, M_SHADE, M_BANDITCHIEF, M_SLIMEMOTHER, M_GHOSTKNIGHT, M_OLDBEAR, M_COUNT };
 enum { K_PASSIVE, K_HOSTILE, K_NEUTRAL, K_ALLY, K_TRADER, K_VILLAGER };
 static int isBoss(int t) { return t == M_BOSS || t == M_ICEGOLEM || t == M_SPIDERQ || t == M_DRAGON || t == M_ABYSSLORD; }
 typedef struct { const char *name; int spr, spr2, scale, side; float hp, speed, dmg; int kind, undead; int drop[3][4]; } MobInfo;
@@ -719,6 +719,11 @@ static const MobInfo MI[M_COUNT] = {
     {"Władca Otchłani", SPR_DRAGON, SPR_DRAGON2, 3, 0, 9000, 2.6f, 38, K_HOSTILE, 0, {{I_ABYSSHEART, 1, 1, 100}, {I_ABYSSBLADE, 1, 1, 100}, {I_ABYSSSHARD, 12, 20, 100}}},
     {"Demon", SPR_RUNNER, SPR_RUNNER2, 1, 0, 70, 4.2f, 16, K_HOSTILE, 0, {{I_ABYSSSHARD, 1, 2, 60}, {I_OBSIDIAN, 1, 2, 50}, {I_COAL, 1, 3, 60}}},
     {"Cień", SPR_SKELETON, SPR_SKELETON2, 1, 0, 55, 3.0f, 13, K_HOSTILE, 1, {{I_ABYSSSHARD, 1, 2, 50}, {I_MANADUST, 1, 3, 60}, {I_BONE, 1, 2, 60}}},
+    /* 6.4 mini-bosses */
+    {"Herszt Bandytów", SPR_PIRATE, SPR_PIRATE2, 2, 0, 420, 2.6f, 18, K_HOSTILE, 0, {{I_EMERALD, 6, 12, 100}, {I_GOLD, 3, 6, 100}, {I_SWORD3, 1, 1, 60}}},
+    {"Matka Szlamów", SPR_SLIME, SPR_SLIME2, 3, 0, 380, 1.9f, 14, K_HOSTILE, 0, {{I_SLIMEBALL, 8, 14, 100}, {I_POT_SPEED, 1, 2, 80}, {I_EMERALD, 3, 6, 100}}},
+    {"Upiorny Rycerz", SPR_SKELETON, SPR_SKELETON2, 2, 0, 520, 2.4f, 22, K_HOSTILE, 1, {{I_ARMOR3, 1, 1, 70}, {I_GOLD, 3, 6, 100}, {I_POT_NIGHT, 1, 2, 80}}},
+    {"Stary Niedźwiedź", SPR_BEAR, SPR_BEAR2, 2, 1, 600, 2.9f, 26, K_HOSTILE, 0, {{I_FUR, 6, 10, 100}, {I_RAWMEAT, 4, 6, 100}}},
 };
 
 /* ---------------- trading ---------------- */
@@ -745,8 +750,8 @@ static const char *EFNAME[NEF] = {"Regeneracja", "Szybkość", "Siła", "Nocne w
 static const uint32_t EFCOL[NEF] = {0xff60a0, 0x60e0ff, 0xff8030, 0x8080ff, 0xffb040, 0x60c040, 0xa0d0ff, 0xff5020, 0xffe080};
 
 /* ---------------- structures ---------------- */
-enum { SR_CABIN, SR_RUINS, SR_TEMPLE, SR_SWAMPHUT, SR_MINE, SR_CAMP, SR_VILLAGE, SR_ISLAND, SR_CAVE, SR_NEST, SR_DUNGEON, SR_SHIP, SR_WRECK, SR_TOWER, SR_FARM, SR_GRAVEYARD, SR_OASIS, SR_SHRINE, SR_GARDEN, NSTRUCT_T };
-static const char *SRNAME[NSTRUCT_T] = {"Opuszczona chata", "Ruiny", "Świątynia", "Chatka wiedźmy", "Stara kopalnia", "Obóz", "Wioska", "Wyspa skarbów", "Skarb w jaskini", "Gniazdo pająków", "Loch", "Statek piratów", "Wrak", "Strażnica", "Farma", "Cmentarz", "Oaza", "Kamienny krąg", "Zaginiony ogród"};
+enum { SR_CABIN, SR_RUINS, SR_TEMPLE, SR_SWAMPHUT, SR_MINE, SR_CAMP, SR_VILLAGE, SR_ISLAND, SR_CAVE, SR_NEST, SR_DUNGEON, SR_SHIP, SR_WRECK, SR_TOWER, SR_FARM, SR_GRAVEYARD, SR_OASIS, SR_SHRINE, SR_GARDEN, SR_CASTLE, SR_BANDITS, SR_FISHVIL, NSTRUCT_T };
+static const char *SRNAME[NSTRUCT_T] = {"Opuszczona chata", "Ruiny", "Świątynia", "Chatka wiedźmy", "Stara kopalnia", "Obóz", "Wioska", "Wyspa skarbów", "Skarb w jaskini", "Gniazdo pająków", "Loch", "Statek piratów", "Wrak", "Strażnica", "Farma", "Cmentarz", "Oaza", "Kamienny krąg", "Zaginiony ogród", "Zamek", "Obóz bandytów", "Wioska rybacka"};
 
 /* ---------------- state ---------------- */
 #define WW 2000         /* 5.8: 25x bigger - 5x5 regions of 400x400, generated when you get close */
