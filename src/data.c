@@ -2,10 +2,10 @@
 
 /* ---------------- ground ---------------- */
 enum { G_GRASS, G_FOREST, G_SAND, G_DESERT, G_SNOW, G_STONE, G_WATER, G_DEEP, G_FARM, G_FLOOR,
-       G_SWAMP, G_JUNGLE, G_SAVANNA, G_MYCEL, G_CARPET, G_CAVE, G_LAVA, G_CAVEMOSS, G_PATH, G_DUNGEON, G_BRIDGE, G_COUNT };
-static const int GLAYER[G_COUNT] = {4, 4, 2, 2, 5, 3, 1, 0, 9, 9, 3, 5, 4, 5, 9, 3, 1, 4, 9, 9, 9};
+       G_SWAMP, G_JUNGLE, G_SAVANNA, G_MYCEL, G_CARPET, G_CAVE, G_LAVA, G_CAVEMOSS, G_PATH, G_DUNGEON, G_BRIDGE, G_ASH, G_CHERRY, G_CRYSTAL, G_COUNT };
+static const int GLAYER[G_COUNT] = {4, 4, 2, 2, 5, 3, 1, 0, 9, 9, 3, 5, 4, 5, 9, 3, 1, 4, 9, 9, 9, 3, 5, 4};
 static const char *GNAME[G_COUNT] = {"Łąka", "Las", "Plaża", "Pustynia", "Tajga", "Góry", "Woda", "Głęboka woda", "Pole", "Podłoga",
-                                     "Bagno", "Dżungla", "Sawanna", "Grzybowy las", "Dywan", "Jaskinia", "Lawa", "Mszysta jaskinia", "Ścieżka", "Loch", "Most"};
+                                     "Bagno", "Dżungla", "Sawanna", "Grzybowy las", "Dywan", "Jaskinia", "Lawa", "Mszysta jaskinia", "Ścieżka", "Loch", "Most", "Wulkan", "Wiśniowy gaj", "Kryształowa jaskinia"};
 
 /* ---------------- objects ---------------- */
 enum { O_NONE, O_TREE, O_PINE, O_BIRCH, O_ACACIA, O_PALM, O_JUNGLETREE, O_WILLOW, O_BIGSHROOM, O_CACTUS, O_BAMBOO,

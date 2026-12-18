@@ -222,6 +222,10 @@ static void genTerrain(uint32_t seed) {
         else if (swampy) g = G_SWAMP;
         else g = m > 0.55f ? G_FOREST : G_GRASS;
         if ((g == G_GRASS || g == G_FOREST) && myc > 0.76f) g = G_MYCEL;
+        /* 6.4.3: volcanoes in the mountains, cherry groves in the meadows */
+        { float vol = fbm(x / 70.f, y / 70.f, seed + 777), chy = fbm(x / 38.f, y / 38.f, seed + 888);
+          if ((g == G_STONE || (e > 0.6f && g != G_WATER && g != G_SNOW)) && vol > 0.7f) g = (vol > 0.79f && e > 0.66f) ? G_LAVA : G_ASH;
+          else if ((g == G_GRASS || g == G_FOREST) && chy > 0.75f) g = G_CHERRY; }
         S.ground[y][x] = g;
         switch (g) {
         case G_GRASS:
@@ -248,6 +252,10 @@ static void genTerrain(uint32_t seed) {
             else if (r < 0.49f) o = O_FLOWER; else if (r < 0.497f) o = r2 < 0.35f ? O_EMERALD : O_ROCK; else if (r < 0.5f) o = O_PUMPKIN; break;
         case G_SAVANNA:
             if (r < 0.025f) o = O_ACACIA; else if (r < 0.125f) o = O_GRASS; else if (r < 0.135f) o = O_DEADBUSH; else if (r < 0.14f) o = O_ROCK; else if (r < 0.143f) o = O_WILDCARROT; break;
+        case G_ASH:
+            if (r < 0.05f) o = O_OBSIDIAN; else if (r < 0.09f) o = O_ROCK; else if (r < 0.11f) o = O_COAL; else if (r < 0.125f) o = O_DEADBUSH; else if (r < 0.13f) o = O_IRON; else if (r < 0.1335f) o = O_RUBY; else if (r < 0.136f) o = O_GOLD; break;
+        case G_CHERRY:
+            if (r < 0.16f) o = O_CHERRYTREE; else if (r < 0.26f) o = O_GRASS; else if (r < 0.31f) o = O_FLOWER2; else if (r < 0.34f) o = O_FLOWER; else if (r < 0.35f) o = O_BUSH; break;
         case G_MYCEL:
             if (r < 0.12f) o = O_BIGSHROOM; else if (r < 0.18f) o = O_SHROOMG; else if (r < 0.22f) o = O_MUSHROOM; break;
         }
@@ -424,6 +432,7 @@ static void genRegion(int rx, int ry) {
     genTerrain(seed);
     genStructs(seed);
     genExtrasRegion(seed);
+    crystalCaves(rx, ry, seed);   /* 6.4.3 */
     if (rx == 0 && ry == 0) carveAbyss();   /* 6.2 */
     S.regionGen[ry][rx] = 1;
 }
@@ -466,7 +475,7 @@ static uint32_t TEXICE[4][256];
 static int seasonOf(int day);
 static void genTextures(void) {
     const uint32_t base[G_COUNT] = {0x5aa83c, 0x3f8a34, 0xe2d08c, 0xe8c070, 0xe8eef4, 0x7c7468, 0x3a86d0, 0x2a5fa8, 0x7a5232, 0xa8743c,
-                                    0x4e5a2c, 0x1f6a28, 0xb4a650, 0x7a5a96, 0xa83040, 0x3c3644, 0xe05010, 0x2e4a34, 0x9a8a6a, 0x4a4656, 0x8a6236};
+                                    0x4e5a2c, 0x1f6a28, 0xb4a650, 0x7a5a96, 0xa83040, 0x3c3644, 0xe05010, 0x2e4a34, 0x9a8a6a, 0x4a4656, 0x8a6236, 0x3a3438, 0x7cc06a, 0x3a3068};
     int season = seasonOf(S.day);
     for (int t = 0; t < G_COUNT; t++) for (int v = 0; v < 4; v++) for (int i = 0; i < 256; i++) {
         uint32_t h = hash2(i, v * 31 + t * 7, 1234);
@@ -488,6 +497,9 @@ static void genTextures(void) {
         case G_SWAMP: if (n < 3) c = 0x3e4a22; else if (n == 3) c = 0x5e6a34; else if (n == 4) c = 0x4a3e26; else if (n == 5 && (h >> 8) % 3 == 0) c = 0x3a5a4a; break;
         case G_JUNGLE: if (n < 3) c = 0x18581f; else if (n == 3) c = 0x2e8a36; else if (n == 4) c = 0x124a1a; else if (n == 5 && (h >> 8) % 3 == 0) c = 0x3a9a3a; break;
         case G_SAVANNA: if (n < 3) c = 0xa09440; else if (n == 3) c = 0xc8b860; else if (n == 4 && (h >> 8) % 3 == 0) c = 0x8a9a3a; break;
+        case G_ASH: if (n < 3) c = 0x2e2a2e; else if (n == 3) c = 0x4a4448; else if (n == 4 && (h >> 8) % 4 == 0) c = 0xa83a18; else if (n == 5 && (h >> 8) % 5 == 0) c = 0x605050; break;
+        case G_CHERRY: if (n < 2) c = 0x6ab45a; else if (n == 3) c = 0x8ccc6a; else if (n == 4 && (h >> 8) % 3 == 0) c = 0xf4b0c8; else if (n == 5 && (h >> 8) % 4 == 0) c = 0xffd0e0; break;
+        case G_CRYSTAL: if (n < 3) c = 0x2e2850; else if (n == 3) c = 0x4a3c7a; else if (n == 4 && (h >> 8) % 3 == 0) c = 0x8a6ae0; else if (n == 5 && (h >> 8) % 4 == 0) c = 0x70e0e8; break;
         case G_MYCEL: if (n < 3) c = 0x6a4a86; else if (n == 3) c = 0x9a70b8; else if (n == 4 && (h >> 8) % 3 == 0) c = 0xc890d8; break;
         case G_CARPET: { int bx2 = x == 0 || x == 15 || y == 0 || y == 15, inner = x == 2 || x == 13 || y == 2 || y == 13;
             c = bx2 ? 0x7a2030 : inner ? 0xe8c050 : ((x + y) % 6 == 0 ? 0xc04050 : 0xa83040); break; }

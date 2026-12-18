@@ -131,9 +131,9 @@ static void v11VillagerDraw(const Mob *m, int sx, int sy, int w) {
         const char *t = isNight() ? CHAT_NIGHT[h % 5] : (h & 1) ? CHAT_JOB[job][(h >> 1) & 1] : CHAT_DAY[(h >> 2) % 10];
         if (S.raidOn || S.braidOn) t = "Pomocy! Potwory!";
         int tw = textLen(t) + 8, bx = cx - tw / 2, by = sy - 36;
-        rectA(bx, by, tw, 12, 0xffffff, 220); rectA(bx + 1, by + 12, tw - 2, 1, 0, 60);
-        px(cx - 1, by + 12, 0xffffff); px(cx, by + 12, 0xffffff); px(cx, by + 13, 0xffffff);
-        textC(t, cx, by + 2, 1, 0x202020);
+        rectA(bx, by, tw, 12, 0x1c1a24, 225); rectO(bx, by, tw, 12, 0xd8c890);   /* 6.4.3: dark bubble, light text */
+        px(cx - 1, by + 12, 0xd8c890); px(cx, by + 12, 0xd8c890); px(cx, by + 13, 0xd8c890);
+        textC(t, cx, by + 2, 1, 0xfff4d0);
     }
 }
 /* delivery quests: carry news to another village */

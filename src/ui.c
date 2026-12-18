@@ -722,6 +722,7 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
         if (in->pressed[K_F1]) { prevMode = MODE_PLAY; mode = MODE_HELP; break; }
         if (in->pressed['J']) { minimapOn = !minimapOn; saveSettings(); setMsg(minimapOn ? "Minimapa włączona (J)" : "Minimapa wyłączona (J)"); }
         if (in->pressed[K_F5]) { saveGame(); setMsg("Gra zapisana."); }
+        if (in->pressed[0x72]) showCoords = !showCoords;
         rotateTick(in); musicBiomeTick(); if (playerDeadT <= 0) lifeT += dt;
         updatePlay(in, dt);
         drawWorld(); drawAmbientFx(); applyLighting(); abyssDarkness(); drawFireflies(); if (optRainFx) drawWeather(); drawWeatherExtra(); drawRemoteTags();
@@ -735,7 +736,7 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
             if (deathBoss && countMob(M_BOSS)) textC("Trwa walka z Królem Zombie - musisz poczekać 30 sekund.", SW / 2, 186, 1, 0xff9060);
             if (netMode != NM_NONE) { int alive = 0; for (int i = 0; i < MAXP; i++) if (i != myId && NP[i].active && NP[i].hp > 0) alive++; snprintf(b, sizeof b, "Żywi koledzy: %d", alive); textC(b, SW / 2, 202, 1, 0x90c0ff); }
         }
-        if (mode == MODE_PLAY && playerDeadT <= 0) { drawHUD(in); drawMiniBar(); drawFactionHud(); drawFishGame(); touchDraw(); }
+        if (mode == MODE_PLAY && playerDeadT <= 0) { drawHUD(in); drawCoords(); drawMiniBar(); drawFactionHud(); drawFishGame(); touchDraw(); }
         drawFlyers(dt);
         break;
     case MODE_INV:
@@ -767,7 +768,7 @@ void game_frame(Input *in, float dt, uint32_t *fb) {
         textC("PAUZA", SW / 2, 30, 3, 0xffffff);
         if (netMode != NM_NONE) {
             char ip[128]; static char ipCache[128]; static int ipDone = 0; if (!ipDone) { netLocalIP(ipCache, sizeof ipCache); ipDone = 1; } snprintf(ip, sizeof ip, "Twoje IP: %s (port 27015)", ipCache);
-            if (netMode == NM_HOST) textC(ip, SW / 2, 64, 1, 0xc0d0ff);
+            if (netMode == NM_HOST) drawHostIPs(54); (void)ip;
             int y = 86;
             if (netMode == NM_HOST) {
                 if (btn(in, steamOk && steamLobby ? "Zaproś znajomych (Steam)" : "Zaproś (Steam niedostępny)", SW / 2, y, 236) && steamOk) steam_invite(); y += 26;

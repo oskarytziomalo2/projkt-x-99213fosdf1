@@ -380,4 +380,9 @@ static void rowTick(Input *in, int tx, int ty, int reach, float wx, float wy) {
 }
 
 /* ---------------- hooks called from the main loop ---------------- */
-static void v14Tick(float dt) { guardsTick(); miniSpawnTick(dt); factionTick(dt); musicBiomeTick(); }
+static void hostIPAnnounce(void) {
+    static int done = 0; if (netMode != NM_HOST || done) return; pubIPFetch();
+    if (pubIPState >= 2) { done = 1; char loc[128]; netLocalIP(loc, sizeof loc); char b[200];
+        snprintf(b, sizeof b, "Serwer działa! IP w twojej sieci: %s%s%s (szczegóły w menu Esc)", loc, pubIPState == 2 ? ", z internetu: " : "", pubIPState == 2 ? pubIP : ""); chatAdd(b, 0x90e0ff); }
+}
+static void v14Tick(float dt) { hostIPAnnounce(); guardsTick(); miniSpawnTick(dt); factionTick(dt); musicBiomeTick(); }

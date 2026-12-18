@@ -466,7 +466,7 @@ static void drawSlot(int x, int y, int sz, Slot *s, int selected, int hover) {
 }
 
 static const uint32_t GCOL[G_COUNT] = {0x58a040, 0x2e7a2e, 0xd8c888, 0xe0b868, 0xe8eef4, 0x7a7468, 0x3a80d0, 0x204a90, 0x7a5232, 0xa8743c,
-                                       0x4e5a2c, 0x1a6a24, 0xb4a650, 0x8a5aa8, 0xa83040, 0x5a5466, 0xf06018, 0x3e6a48, 0xa8987a};
+                                       0x4e5a2c, 0x1a6a24, 0xb4a650, 0x8a5aa8, 0xa83040, 0x5a5466, 0xf06018, 0x3e6a48, 0xa8987a, 0x3a3438, 0x80c070, 0x4a3c80};
 static void drawMinimap(int x0, int y0, int r) {
     rect(x0 - 2, y0 - 2, r * 2 + 4, r * 2 + 4, 0x101010);
     int cx = (int)S.px, cy = (int)S.py;
@@ -539,12 +539,12 @@ static void drawHUD(Input *in) {
         int w = textLen(b) + 12; if (w < 120) w = 120;
         uint32_t bg = questFlash > 0 && ((int)(questFlash * 6) & 1) ? 0x406030 : 0x2a2620;
         char vb[96]; vqText(vb, sizeof vb);
-        if (textLen(vb) + 12 > w) w = textLen(vb) + 12;
+        if (vb[0] && textLen(vb) + 62 > w) w = textLen(vb) + 62;
         panel(4, 100, w, vb[0] ? 42 : 30, bg);
         text("Zadanie:", 10, 104, 0xffd060);
         char q[16]; snprintf(q, 16, "%d/5", S.quest < 5 ? S.quest + 1 : 5); textR(q, 4 + w - 6, 104, 0xa0a090);
         text(b, 10, 116, 0xffffff);
-        if (vb[0]) text(vb, 10, 128, 0x90e0ff);
+        if (vb[0]) { text(vb, 10, 128, 0x90e0ff); if (uiBtn(in, "Porzuć", 4 + w - 48, 127, 44, 12, 0x6a3a30, 1)) { S.vqType = 0; setMsgC("Porzucono zadanie z wioski.", 0xffb080); } }
     }
     /* active effects */
     {

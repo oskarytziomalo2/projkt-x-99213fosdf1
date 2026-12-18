@@ -325,6 +325,12 @@ static void updateMobs(float dt) {
         if (I->kind == K_NEUTRAL && m->atk > 0 && frand() < dt * 0.25f) sfxAt(SFX_GROWL, m->x, m->y, 0.7f, m->type == M_BEAR || m->type == M_CROC ? 0.7f : 1.15f);
         if (m->type == M_FROG && frand() < dt * 0.15f) sfxAt(SFX_FROG, m->x, m->y, 0.5f, 0.9f + frand() * 0.3f);
         int aggressive = (npid < 0 || S.creative) ? 0 : I->kind == K_HOSTILE || (I->kind == K_NEUTRAL && (m->atk > 0 || dist < ((m->type == M_WOLF || m->type == M_PANTHER) && isNight() ? 6 : m->type == M_CROC ? 2.8f : 3.5f)));
+        /* 6.4.3: hostiles only notice you up close (further at night); once they have seen you they follow until you get far away */
+        if (aggressive && I->kind == K_HOSTILE && !isBoss(m->type)) {
+            float sight = (isNight() || layerOf(m->y) == 1 ? 11 : 8);
+            if (dist < sight || m->hurt > 0) m->flags |= 128; else if (dist > 20) m->flags &= ~128;
+            if (!(m->flags & 128) && !isMini(m->type) && !(m->flags & MF_RAID)) aggressive = 0;
+        }
         if (aggressive && (mode == MODE_PLAY || netMode == NM_HOST) && sleepFade <= 0) { tx = npx; ty = npy; td = dist; tPlayer = 1; }
         if (I->kind == K_HOSTILE || I->kind == K_ALLY) {
             float range = I->kind == K_ALLY ? 9 : 12;
@@ -459,7 +465,7 @@ static void updateMobs(float dt) {
     if (!mobsOn) S.spawnT = 5;
     if (S.spawnT <= 0 && caveP) {
         S.spawnT = 3.0f; float x, y;
-        if (countKind(K_HOSTILE) < hostCap * 7 / 10 + 3 && findSpawn(12, 20, 0, &x, &y)) {
+        if (countKind(K_HOSTILE) < hostCap * 7 / 10 + 3 && findSpawn(23, 30, 0, &x, &y)) {
             float r = frand(); int t = r < 0.33f ? M_CAVESPIDER : r < 0.58f ? M_MINER : r < 0.78f ? M_BAT : r < 0.9f ? M_ZOMBIE : M_SLIME;
             t = abyssSpawnType(x, y, t);
             for (int k = 0; k < S.nst; k++) if (S.st[k].type == SR_NEST && hypotf(S.st[k].x - x, S.st[k].y - y) < 25 && frand() < 0.7f) t = M_CAVESPIDER;
@@ -469,7 +475,7 @@ static void updateMobs(float dt) {
     if (S.spawnT <= 0) {
         S.spawnT = isNight() ? 2.6f : 6.0f;
         float x, y;
-        if (countKind(K_HOSTILE) < (isNight() ? hostCap : hostCap / 3 + 2) && findSpawn(14, 22, 0, &x, &y)) {
+        if (countKind(K_HOSTILE) < (isNight() ? hostCap : hostCap / 3 + 2) && findSpawn(25, 33, 0, &x, &y)) {
             int g = S.ground[(int)y][(int)x], t = 0; float r = frand();
             if (g == G_MYCEL) t = 0;                                   /* mushroom groves are safe */
             else if (!isNight()) { if (g == G_DESERT && r < 0.5f) t = M_SCORPION; else if (g == G_SWAMP && r < 0.6f) t = M_SLIME; }

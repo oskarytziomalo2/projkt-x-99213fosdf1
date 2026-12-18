@@ -1,5 +1,5 @@
 /* v9 (5.3) forward declarations */
-#define GAME_VERSION "6.4.2"
+#define GAME_VERSION "6.4.3"
 static volatile int updState;            /* 0 nothing, 1 update available, 2 downloading, 3 ready -> restart, 4 failed */
 static char updVer[32]; static volatile float updProg;
 static void (*platformUpdate)(void) = 0;
@@ -126,3 +126,6 @@ static void drawMiniTint(Mob *m, uint32_t *tint, int *ta); static void factionSe
 static int factionSameTeam(int a, int b); static void drawFactionWorld(int icx, int icy); static void drawTeamMarks(int icx, int icy); static void drawFactionHud(void);
 static int combatMusic(void); static void musicBiomeTick(void); static int musicBiomeWant; static void sortBackpack(void);
 static void rowTick(Input *in, int tx, int ty, int reach, float wx, float wy); static void v14Tick(float dt);
+static void crystalCaves(int rx, int ry, uint32_t seed); static int showCoords; static void drawCoords(void); static void drawHostIPs(int y);
+static void pubIPFetch(void); static char pubIP[64]; static volatile int pubIPState;
+static int isMini(int t); static int uiBtn(Input *in, const char *label, int x, int y, int w, int h, uint32_t col, int enabled);
