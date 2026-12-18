@@ -147,7 +147,7 @@ static void gfxAfterGround(int icx, int icy, int tx0, int ty0, int tx1, int ty1)
         int step = 4;
         for (int y = 0; y < SH; y += step) for (int x = 0; x < SW; x += step) {
             float n = cloudN((x + icx) / 96.f, (y + icy) / 96.f) * 0.6f + cloudN((x + icx) / 37.f + 50, (y + icy) / 37.f) * 0.4f;
-            int d = (int)((n - 0.5f) * (gfxLevel >= 3 ? 36 : 22));
+            int d = (int)((n - 0.5f) * (gfxLevel >= 3 ? 26 : 22));
             if (!d) continue;
             for (int j = 0; j < step && y + j < SH; j++) for (int i = 0; i < step; i++) { uint32_t *p = &FB[(y + j) * SW + x + i]; *p = d > 0 ? mixc(*p, 0xfff8e0, d) : mixc(*p, 0x0a0c10, -d); }
         }
@@ -432,6 +432,28 @@ static void vignette(void) {
 }
 #define BW (SW / 4)
 #define BH (SH / 4)
+/* 6.4.2: Ultra colour grading - a little warmer and richer, softer contrast, gentle vignette */
+static void ultraGrade(void) {
+    static uint8_t lr[256], lg[256], lb[256]; static uint16_t vig[SH / 4 + 1][SW / 4 + 1]; static int init = 0;
+    if (!init) {
+        init = 1;
+        for (int v = 0; v < 256; v++) {
+            float x = v / 255.f; x = 0.04f + x * 0.94f; x = x + 0.06f * sinf(x * 3.14159f) * (x < 0.5f ? 1 : 0.6f);
+            if (x > 0.78f) x = 0.78f + (x - 0.78f) * 0.72f;   /* keep snow and sky from burning out */
+            float r = x * 1.03f + 0.01f, g = x + 0.004f, b = x * 0.96f + 0.02f;
+            lr[v] = (uint8_t)(clampf(r, 0, 1) * 255); lg[v] = (uint8_t)(clampf(g, 0, 1) * 255); lb[v] = (uint8_t)(clampf(b, 0, 1) * 255);
+        }
+        for (int j = 0; j <= SH / 4; j++) for (int i = 0; i <= SW / 4; i++) { float dx = (i * 4 - SW / 2) / (float)(SW / 2), dy = (j * 4 - SH / 2) / (float)(SH / 2); float d = dx * dx * 0.7f + dy * dy; vig[j][i] = (uint16_t)(256 - clampf((d - 0.45f) * 70, 0, 48)); }
+    }
+    for (int y = 0; y < SH; y++) { const uint16_t *vr = vig[y >> 2]; uint32_t *row = FB + y * SW;
+        for (int x = 0; x < SW; x++) {
+            uint32_t c = row[x]; int r = lr[(c >> 16) & 255], g = lg[(c >> 8) & 255], b = lb[c & 255];
+            int l = (r * 77 + g * 150 + b * 29) >> 8;
+            r = l + ((r - l) * 287 >> 8); g = l + ((g - l) * 287 >> 8); b = l + ((b - l) * 287 >> 8);
+            int v = vr[x >> 2]; r = r * v >> 8; g = g * v >> 8; b = b * v >> 8;
+            row[x] = (uint32_t)((r < 0 ? 0 : r > 255 ? 255 : r) << 16 | (g < 0 ? 0 : g > 255 ? 255 : g) << 8 | (b < 0 ? 0 : b > 255 ? 255 : b));
+        } }
+}
 static void bloom(void) {
     static uint16_t br[BW * BH], bg[BW * BH], bb[BW * BH], tr[BW * BH], tg[BW * BH], tb[BW * BH];
     int any = 0;
@@ -463,7 +485,7 @@ static void drawWorld(void) { drawWorldBase(); if (mode != MODE_TITLE && mode < 
 static void applyLighting(void) {
     if (gfxLevel == 1) applyLightingBase(); else applyLightingV9();
     if (gfxLevel >= 2) colorGrade();
-    if (gfxLevel >= 3) bloom();
+    if (gfxLevel >= 3) { bloom(); ultraGrade(); }
     if (gfxLevel >= 2) vignette();
     if (mode != MODE_TITLE && mode < MODE_MP) fxDraw();
 }

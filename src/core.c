@@ -168,16 +168,17 @@ static void hdOutline(int id, int x, int y, int s, int flip) {
     for (int j = -1; j <= h; j++) for (int i = -1; i <= w; i++) {
         if (sprOpaque(d, w, h, i, j, flip)) continue;
         if (!sprOpaque(d, w, h, i - 1, j, flip) && !sprOpaque(d, w, h, i + 1, j, flip) && !sprOpaque(d, w, h, i, j - 1, flip) && !sprOpaque(d, w, h, i, j + 1, flip)) continue;
-        for (int b = 0; b < s; b++) for (int a = 0; a < s; a++) { int xx = x + i * s + a, yy = y + j * s + b; if ((unsigned)xx < SW && (unsigned)yy < SH) FB[yy * SW + xx] = mixc(FB[yy * SW + xx], 0x120e16, 140); }
+        for (int b = 0; b < s; b++) for (int a = 0; a < s; a++) { int xx = x + i * s + a, yy = y + j * s + b; if ((unsigned)xx < SW && (unsigned)yy < SH) FB[yy * SW + xx] = mixc(FB[yy * SW + xx], 0x1a1424, 62); }
     }
 }
 static uint32_t hdShade(int id, int i, int j, int flip, uint32_t c) {
     if (gfxLevel < 2) return c; if (!SPRE) sprEdgeInit(); if (!SPRE) return c;
     int w = SPRW[id], h = SPRH[id], si = flip ? w - 1 - i : i, ultra = gfxLevel >= 3;
     uint8_t f = SPRE[SPREO[id] + j * w + si]; if (flip) f = (f & 5) | ((f & 2) << 2) | ((f & 8) >> 2);
-    if (f & 1) c = mixc(c, 0xffffff, ultra ? 58 : 38); else if (f & 2) c = mixc(c, 0xfff4e0, ultra ? 32 : 20);
-    if (f & 4) c = mixc(c, 0x000000, ultra ? 66 : 46); else if (f & 8) c = mixc(c, 0x000000, ultra ? 38 : 24);
-    if (ultra) { int t = j * 2 - h; c = t < 0 ? mixc(c, 0xffffff, -t * 14 / h) : mixc(c, 0x101020, t * 22 / h); }
+    /* 6.4.2: Ultra is softer - gentle rim light, warm-tinted shadows, light top-to-bottom shading */
+    if (f & 1) c = mixc(c, 0xfffbe8, ultra ? 46 : 38); else if (f & 2) c = mixc(c, 0xfff4e0, ultra ? 24 : 20);
+    if (f & 4) c = mixc(c, 0x2a1830, ultra ? 48 : 46); else if (f & 8) c = mixc(c, 0x2a1830, ultra ? 26 : 24);
+    if (ultra) { int t = j * 2 - h; c = t < 0 ? mixc(c, 0xfff8e8, -t * 9 / h) : mixc(c, 0x2a2040, t * 12 / h); }
     return c;
 }
 static void sprEx(int id, int x, int y, int s, int flip, uint32_t head, uint32_t headd, int flash, uint32_t flashc) {
@@ -193,7 +194,7 @@ static void sprEx(int id, int x, int y, int s, int flip, uint32_t head, uint32_t
                         if (sprOpaque(d, w, h, i, j, flip)) continue;
                         if (!sprOpaque(d, w, h, i - 1, j, flip) && !sprOpaque(d, w, h, i + 1, j, flip) && !sprOpaque(d, w, h, i, j - 1, flip) && !sprOpaque(d, w, h, i, j + 1, flip)) continue;
                         int X = x + (i + ox) * s, Y = y + j * s;
-                        for (int b = 0; b < s; b++) for (int a = 0; a < s; a++) { int xx = X + a, yy = Y + b; if ((unsigned)xx < SW && (unsigned)yy < SH) FB[yy * SW + xx] = mixc(FB[yy * SW + xx], 0x120e16, 140); }
+                        for (int b = 0; b < s; b++) for (int a = 0; a < s; a++) { int xx = X + a, yy = Y + b; if ((unsigned)xx < SW && (unsigned)yy < SH) FB[yy * SW + xx] = mixc(FB[yy * SW + xx], 0x1a1424, 62); }
                     }
                 }
             }
