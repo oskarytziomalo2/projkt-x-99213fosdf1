@@ -14,6 +14,7 @@
 #include "v6.c"
 #include "play.c"
 #include "net_tcp.c"
+#include "upnp.c"
 #include "net_steam.c"
 #include "net.c"
 #include "srvcfg.c"

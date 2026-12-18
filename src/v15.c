@@ -48,11 +48,13 @@ static int httpGetIP(char *out, int max) {
     snprintf(out, max, "%s", body); return 1;
 }
 #ifdef _WIN32
-static DWORD WINAPI pubIPThread(LPVOID p) { (void)p; pubIPState = httpGetIP(pubIP, sizeof pubIP) ? 2 : 3; return 0; }
+static char upnpWhy[128];
+static DWORD WINAPI pubIPThread(LPVOID p) { (void)p; if (netMode == NM_HOST) upnpOpen(netCfg.port ? netCfg.port : 27015, upnpWhy, sizeof upnpWhy); pubIPState = httpGetIP(pubIP, sizeof pubIP) ? 2 : 3; return 0; }
 static void pubIPFetch(void) { if (pubIPState) return; pubIPState = 1; HANDLE h = CreateThread(NULL, 0, pubIPThread, NULL, 0, NULL); if (h) CloseHandle(h); else pubIPState = 3; }
 #else
 #include <pthread.h>
-static void *pubIPThread(void *p) { (void)p; pubIPState = httpGetIP(pubIP, sizeof pubIP) ? 2 : 3; return 0; }
+static char upnpWhy[128];
+static void *pubIPThread(void *p) { (void)p; if (netMode == NM_HOST) upnpOpen(netCfg.port ? netCfg.port : 27015, upnpWhy, sizeof upnpWhy); pubIPState = httpGetIP(pubIP, sizeof pubIP) ? 2 : 3; return 0; }
 static void pubIPFetch(void) { if (pubIPState) return; pubIPState = 1; pthread_t t; if (pthread_create(&t, 0, pubIPThread, 0) == 0) pthread_detach(t); else pubIPState = 3; }
 #endif
 static void drawHostIPs(int y) {
@@ -60,8 +62,10 @@ static void drawHostIPs(int y) {
     pubIPFetch();
     char b[160]; int port = netCfg.port ? netCfg.port : 27015;
     snprintf(b, sizeof b, "Dla graczy w tej samej sieci (Wi-Fi): %s", loc); textC(b, SW / 2, y, 1, 0xc0d0ff);
-    if (pubIPState == 2) snprintf(b, sizeof b, "Dla graczy z internetu: %s  (port %d musi być przekierowany w routerze)", pubIP, port);
+    if (pubIPState == 2 && upnpCgnat(pubIP)) snprintf(b, sizeof b, "Z internetu: %s - ale twój dostawca internetu blokuje serwery (CGNAT)", pubIP);
+    else if (pubIPState == 2 && upnpOK) snprintf(b, sizeof b, "Dla graczy z internetu: %s  (port %d otwarty automatycznie)", pubIP, port);
+    else if (pubIPState == 2) snprintf(b, sizeof b, "Z internetu: %s - %s", pubIP, upnpWhy[0] ? upnpWhy : "przekieruj port w routerze");
     else if (pubIPState == 1) snprintf(b, sizeof b, "Sprawdzam publiczne IP...");
     else snprintf(b, sizeof b, "Nie udało się sprawdzić publicznego IP (brak internetu?)");
-    textC(b, SW / 2, y + 11, 1, 0xa0b0d0);
+    textC(b, SW / 2, y + 11, 1, pubIPState == 2 && upnpOK && !upnpCgnat(pubIP) ? 0x90ff90 : 0xffb080);
 }

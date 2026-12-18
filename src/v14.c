@@ -383,6 +383,8 @@ static void rowTick(Input *in, int tx, int ty, int reach, float wx, float wy) {
 static void hostIPAnnounce(void) {
     static int done = 0; if (netMode != NM_HOST || done) return; pubIPFetch();
     if (pubIPState >= 2) { done = 1; char loc[128]; netLocalIP(loc, sizeof loc); char b[200];
-        snprintf(b, sizeof b, "Serwer działa! IP w twojej sieci: %s%s%s (szczegóły w menu Esc)", loc, pubIPState == 2 ? ", z internetu: " : "", pubIPState == 2 ? pubIP : ""); chatAdd(b, 0x90e0ff); }
+        snprintf(b, sizeof b, "Serwer działa! W twojej sieci: %s%s%s", loc, pubIPState == 2 ? ", z internetu: " : "", pubIPState == 2 ? pubIP : ""); chatAdd(b, 0x90e0ff);
+        if (pubIPState == 2 && upnpOK && !upnpCgnat(pubIP)) chatAdd("Port otwarty automatycznie - koledzy wpisują to IP i grają (bez VPN).", 0x90ff90);
+        else if (pubIPState == 2) chatAdd(upnpCgnat(pubIP) ? "Twój internet (CGNAT) nie pozwala na serwery - potrzebny VPN albo publiczne IP od dostawcy." : "Nie udało się otworzyć portu automatycznie - włącz UPnP w routerze.", 0xffb080); }
 }
 static void v14Tick(float dt) { hostIPAnnounce(); guardsTick(); miniSpawnTick(dt); factionTick(dt); musicBiomeTick(); }

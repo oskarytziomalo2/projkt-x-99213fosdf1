@@ -314,6 +314,7 @@ static void netReset(void) {
 }
 static void netStop(int sendBye) {
     if (netMode == NM_NONE) return;
+    if (netMode == NM_HOST) { upnpClose(); if (pubIPState >= 2) pubIPState = 0; }
     if (netMode == NM_CLIENT) saveProfile();   /* the host stores our things before we say goodbye */
     if (sendBye) { WBuf b; wb_init(&b, MSG_BYE); netToHostOrAll(&b, 1); }
     tcp_drain(400);

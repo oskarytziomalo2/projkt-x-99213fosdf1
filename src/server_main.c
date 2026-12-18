@@ -117,12 +117,21 @@ int main(int argc, char **argv) {
     netHostBegin();
     char lan[128]; netLocalIP(lan, sizeof lan);
     printf("\nSerwer \"%s\" działa na porcie %d.\n", srvCfg.name, srvCfg.port);
-    printf("  Ten komputer:      127.0.0.1\n  Sieć domowa (LAN): %s\n", lan);
+    printf("  Ten komputer:      127.0.0.1\n  Ta sama sieć Wi-Fi: %s\n", lan);
     char pub[256], plain[512] = "", portS[16] = "";
     if (srvCfg.port != 27015) snprintf(portS, sizeof portS, ":%d", srvCfg.port);
     { char tmp[128]; snprintf(tmp, sizeof tmp, "%s", lan); for (char *p = strtok(tmp, ", "); p; p = strtok(0, ", ")) { if (!strcmp(p, "127.0.0.1")) continue; int l = (int)strlen(plain); snprintf(plain + l, sizeof plain - l, "%s%s%s", plain[0] ? ";" : "", p, portS); } }
+    printf("  Otwieram port %d w routerze (UPnP)... ", srvCfg.port); fflush(stdout);
+    char why[128]; int up = upnpOpen(srvCfg.port, why, sizeof why);
+    printf(up ? "gotowe!\n" : "nie udało się: %s\n", why);
     if (httpGet("api.ipify.org", "/", pub, sizeof pub)) {
-        printf("  Internet:          %s  (działa tylko przy przekierowanym porcie %d TCP w routerze)\n", pub, srvCfg.port);
+        int cg = upnpCgnat(pub);
+        printf("\n  ===================================================\n");
+        printf("   IP DLA KOLEGÓW Z INTERNETU:  %s%s\n", pub, portS);
+        printf("  ===================================================\n");
+        if (up && !cg) printf("  Port otwarty automatycznie - koledzy wpisują to IP w grze i grają, bez VPN.\n");
+        else if (cg) printf("  UWAGA: twój dostawca internetu używa CGNAT - z internetu nikt się nie połączy.\n  Rozwiązanie: poproś dostawcę o publiczne IP albo użyj VPN (np. Radmin).\n");
+        else printf("  UWAGA: port nie jest otwarty. Włącz UPnP w ustawieniach routera albo przekieruj port %d (TCP) na %s.\n", srvCfg.port, lan);
         int l = (int)strlen(plain); snprintf(plain + l, sizeof plain - l, "%s%s%s", plain[0] ? ";" : "", pub, portS);
     } else printf("  (Nie udało się sprawdzić publicznego IP.)\n");
     { char enc[1200]; pubEncode(plain, enc, sizeof enc); FILE *f = fopen(PUBFILE, "w"); if (f) { fprintf(f, "%s\n", enc); fclose(f); }
