@@ -124,7 +124,7 @@ static int questDone(int q) {
 static float questFlash;
 static void updateQuests(void) {
     if (S.creative) return;
-    if (S.quest < NQ && questDone(S.quest)) {
+    if (S.quest < 5 && questDone(S.quest)) {
         char b[96]; snprintf(b, 96, "Zadanie ukończone! Nagroda: %d x %s", QS[S.quest].rn, IT[QS[S.quest].reward].name);
         setMsgC(b, 0x90ff90);
         addItem(QS[S.quest].reward, QS[S.quest].rn);

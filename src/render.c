@@ -529,25 +529,26 @@ static void drawHUD(Input *in) {
         if (S.skillPts > 0 && ((int)(gtime * 2) & 1)) text("+K", 102, 70, 0xffe040);
         { int mm = maxMana(); rect(8, 90, 110, 4, 0x101018); rect(9, 91, (int)(108 * clampf(S.mana / mm, 0, 1)), 2, 0x7a70ff); if (IT[selSlot()->item].tool == T_WAND) { char mb[24]; snprintf(mb, sizeof mb, "Mana %d/%d", (int)S.mana, mm); text(mb, 128, 86, 0xa0a0ff); v10AbilHud(128, 76); } }
     }
-    /* quest */
-    {
+    /* quest: only the first 5 tasks are shown, then the panel goes away (6.4.1) */
+    if (S.quest < 5 || S.vqType) {
         char b[96];
         if (S.quest == 0) snprintf(b, 96, "%s (%d/5)", QS[0].text, S.stat[ST_WOOD] < 5 ? S.stat[ST_WOOD] : 5);
         else if (S.quest == 3) snprintf(b, 96, "%s (%d/5)", QS[3].text, S.stat[ST_STONE] < 5 ? S.stat[ST_STONE] : 5);
         else if (S.quest < NQ) snprintf(b, 96, "%s", QS[S.quest].text); else snprintf(b, 96, "Wszystkie zadania ukończone!");
+        if (S.quest >= 5) snprintf(b, 96, "Zadania startowe ukończone!");
         int w = textLen(b) + 12; if (w < 120) w = 120;
         uint32_t bg = questFlash > 0 && ((int)(questFlash * 6) & 1) ? 0x406030 : 0x2a2620;
         char vb[96]; vqText(vb, sizeof vb);
         if (textLen(vb) + 12 > w) w = textLen(vb) + 12;
         panel(4, 100, w, vb[0] ? 42 : 30, bg);
         text("Zadanie:", 10, 104, 0xffd060);
-        char q[16]; snprintf(q, 16, "%d/%d", S.quest < NQ ? S.quest + 1 : NQ, NQ); textR(q, 4 + w - 6, 104, 0xa0a090);
+        char q[16]; snprintf(q, 16, "%d/5", S.quest < 5 ? S.quest + 1 : 5); textR(q, 4 + w - 6, 104, 0xa0a090);
         text(b, 10, 116, 0xffffff);
         if (vb[0]) text(vb, 10, 128, 0x90e0ff);
     }
     /* active effects */
     {
-        int ey = S.vqType ? 146 : 134;
+        int ey = S.vqType ? 146 : S.quest < 5 ? 134 : 100;
         ey += drawTutorial(in, 4, ey);
         for (int e = 0; e < NEF; e++) if (S.eff[e] > 0) {
             char b[40]; snprintf(b, 40, "%s %ds", EFNAME[e], (int)S.eff[e] + 1);
